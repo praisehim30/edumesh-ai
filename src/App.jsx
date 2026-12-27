@@ -24,6 +24,9 @@ export default function App() {
   const [topic, setTopic] = useState("Introduction to supervised machine learning");
   const [sourceText, setSourceText] = useState("Supervised learning is a type of machine learning where a model learns from labelled examples. Each training example contains input data and a known target output. Classification predicts categories, while regression predicts continuous numerical values.");
   const [taskResult, setTaskResult] = useState(null);
+  const [taskHistory, setTaskHistory] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState("");
   const [taskError, setTaskError] = useState("");
   const [reviewNote, setReviewNote] = useState("");
   const [reviewBusy, setReviewBusy] = useState(false);
@@ -32,15 +35,16 @@ export default function App() {
 
   async function refresh() {
     try {
-      const [agentRes, eventRes, healthRes, trustRes] = await Promise.all([
-        fetch("/api/agents"), fetch("/api/events"), fetch("/api/health"), fetch("/api/trust/leaderboard")
+      const [agentRes, eventRes, healthRes, trustRes, taskRes] = await Promise.all([
+        fetch("/api/agents"), fetch("/api/events"), fetch("/api/health"), fetch("/api/trust/leaderboard"), fetch("/api/tasks")
       ]);
-      const [agentData, eventData, healthData, trustData] = await Promise.all([
-        agentRes.json(), eventRes.json(), healthRes.json(), trustRes.json()
+      const [agentData, eventData, healthData, trustData, taskData] = await Promise.all([
+        agentRes.json(), eventRes.json(), healthRes.json(), trustRes.json(), taskRes.json()
       ]);
       setAgents(agentData.agents);
       setTrustLeaderboard(trustData.leaderboard || []);
       setEvents(eventData.events);
+      setTaskHistory(Array.isArray(taskData.tasks) ? taskData.tasks : []);
       setHealth(healthData.status === "ok" ? "Operational" : "Unavailable");
     } catch {
       setHealth("API unavailable");
@@ -48,6 +52,21 @@ export default function App() {
   }
 
   useEffect(() => { refresh(); }, []);
+
+  async function loadTask(taskId) {
+    setHistoryLoading(true); setHistoryError(""); setTaskError("");
+    try {
+      const response = await fetch("/api/tasks");
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not load task history.");
+      const selected = (data.tasks || []).find((item) => item.id === taskId);
+      if (!selected) throw new Error("This task is no longer available in the current server session.");
+      setTaskResult(selected);
+      setReviewNote("");
+      document.getElementById("task-workspace")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (error) { setHistoryError(error.message); }
+    finally { setHistoryLoading(false); }
+  }
 
   async function discover() {
     setBusy(true);
@@ -168,7 +187,24 @@ export default function App() {
         </div>
       </section>
 
-      <section className="panel task-panel">
+      <section className="panel task-history-panel">
+        <div className="eyebrow">TASK LIBRARY</div>
+        <h2>Task history</h2>
+        <p>Open a previous lesson to inspect its agent handoffs, verification report, reviewer decisions and revision chain.</p>
+        <div className="task-history-list">
+          {taskHistory.length === 0 ? <div className="empty">No tasks in this server session yet. Generate a lesson to start your history.</div> : taskHistory.map((item) => (
+            <button type="button" className={"task-history-item" + (taskResult?.id === item.id ? " selected" : "")} key={item.id} onClick={() => loadTask(item.id)} disabled={historyLoading}>
+              <span className="task-history-main"><strong>{item.result?.lesson?.title || item.topic || "Untitled task"}</strong><small>{item.id} · {item.createdAt ? new Date(item.createdAt).toLocaleString() : "Date unavailable"}</small></span>
+              <span className={"task-history-status status-" + item.status}>{String(item.status || "unknown").replaceAll("_", " ")}</span>
+            </button>
+          ))}
+        </div>
+        {historyLoading && <p className="review-status">Loading selected task…</p>}
+        {historyError && <p className="error">{historyError}</p>}
+        <p className="history-note">Prototype limitation: task history is held in server memory and is cleared when the API server restarts.</p>
+      </section>
+
+      <section className="panel task-panel" id="task-workspace">
         <div className="eyebrow">THREE-AGENT COLLABORATION</div><h2>Run an educational task</h2>
         <p>Submit a topic and source text. The network discovers an active researcher, lesson designer and verifier, then records each stage.</p>
         <label htmlFor="topic">Learning topic</label><input id="topic" value={topic} onChange={(e) => setTopic(e.target.value)} />
