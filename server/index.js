@@ -1,7 +1,7 @@
 import "dotenv/config";
 import express from "express";
 import cors from "cors";
-import { agents, tasks, events, reviews, addEvent, reputationHistory, getTrustProfile, getTrustLeaderboard } from "./store.js";
+import { agents, tasks, events, reviews, addEvent, reputationHistory, getTrustProfile, getTrustLeaderboard, updateReputation } from "./store.js";
 import { runEducationTask, previewTeamSelection } from "./orchestrator.js";
 import { issueIdentityChallenge, verifyIdentityProof, evaluateReview, runSecurityDemo } from "./security.js";
 import { recordReview } from "./store.js";
@@ -111,6 +111,15 @@ app.post("/api/tasks/:id/review", (req, res) => {
   task.reviewHistory = [...(task.reviewHistory || []), review];
   task.review = review;
   task.status = review.status;
+  if (action === "approve") {
+    for (const [role, agentId] of Object.entries(task.assignedAgents || {})) {
+      updateReputation(agentId, 1, `Human-approved contribution to task ${task.id} (${role})`);
+    }
+  } else if (action === "reject") {
+    for (const agentId of Object.values(task.assignedAgents || {})) {
+      updateReputation(agentId, -2, `Human rejected task ${task.id}: ${note}`);
+    }
+  }
   addEvent("human_review", `Human reviewer ${action.replace("_", " ")} task ${task.id}.`, {
     taskId: task.id, reviewId: review.id, action, verificationStatus: review.verificationStatusAtReview, note
   });
