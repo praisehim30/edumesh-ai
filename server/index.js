@@ -2,7 +2,7 @@ import "dotenv/config";
 import express from "express";
 import cors from "cors";
 import { agents, tasks, events, reviews, addEvent, reputationHistory, getTrustProfile, getTrustLeaderboard } from "./store.js";
-import { runEducationTask } from "./orchestrator.js";
+import { runEducationTask, previewTeamSelection } from "./orchestrator.js";
 import { issueIdentityChallenge, verifyIdentityProof, evaluateReview, runSecurityDemo } from "./security.js";
 import { recordReview } from "./store.js";
 
@@ -18,6 +18,12 @@ app.get("/api/health", (_req, res) => {
 
 app.get("/api/agents", (_req, res) => {
   res.json({ agents });
+});
+
+app.get("/api/agents/team-preview", (_req, res) => {
+  const roles = previewTeamSelection();
+  const available = roles.every((role) => Boolean(role.selectedAgent));
+  res.json({ available, selectionPolicy: "Capability eligibility first; then 80% capability fit and 20% reputation.", roles });
 });
 
 app.get("/api/agents/discover", (req, res) => {
