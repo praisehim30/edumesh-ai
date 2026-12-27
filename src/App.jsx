@@ -17,9 +17,13 @@ export default function App() {
   const [agents, setAgents] = useState([]);
   const [events, setEvents] = useState([]);
   const [health, setHealth] = useState("Checking");
-  const [query, setQuery] = useState("lesson_design,claim_verification");
+  const [query, setQuery] = useState("lesson_design");
   const [matches, setMatches] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [topic, setTopic] = useState("Introduction to supervised machine learning");
+  const [sourceText, setSourceText] = useState("Supervised learning is a type of machine learning where a model learns from labelled examples. Each training example contains input data and a known target output. Classification predicts categories, while regression predicts continuous numerical values.");
+  const [taskResult, setTaskResult] = useState(null);
+  const [taskError, setTaskError] = useState("");
 
   async function refresh() {
     try {
@@ -48,6 +52,16 @@ export default function App() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function runTask() {
+    setBusy(true); setTaskError(""); setTaskResult(null);
+    try {
+      const response = await fetch("/api/tasks/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ topic, sourceText }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Task failed");
+      setTaskResult(data.task); await refresh();
+    } catch (error) { setTaskError(error.message); } finally { setBusy(false); }
   }
 
   async function control(agent, action) {
@@ -83,6 +97,16 @@ export default function App() {
             <button className="control-btn" onClick={() => control(agent, agent.status === "active" ? "pause" : "resume")}>{agent.status === "active" ? <Pause size={14}/> : <Play size={14}/>} {agent.status === "active" ? "Pause agent" : "Resume agent"}</button>
           </article>
         ))}
+      </section>
+
+      <section className="panel task-panel">
+        <div className="eyebrow">THREE-AGENT COLLABORATION</div><h2>Run an educational task</h2>
+        <p>Submit a topic and source text. The network discovers an active researcher, lesson designer and verifier, then records each stage.</p>
+        <label htmlFor="topic">Learning topic</label><input id="topic" value={topic} onChange={(e) => setTopic(e.target.value)} />
+        <label htmlFor="sourceText">Supplied learning material</label><textarea id="sourceText" rows="4" value={sourceText} onChange={(e) => setSourceText(e.target.value)} />
+        <button className="primary-btn" onClick={runTask} disabled={busy || !topic.trim()}>{busy ? "Agents collaborating..." : "Run three-agent task"}</button>
+        {taskError && <p className="error">{taskError}</p>}
+        {taskResult && <div className="task-result"><div className="result-heading"><strong>{taskResult.result.lesson.title}</strong><span className={taskResult.status}>{taskResult.status.replace("_"," ")}</span></div><p>Agents: {Object.values(taskResult.assignedAgents).join(" · ")}</p><h4>Learning objectives</h4><ul>{taskResult.result.lesson.learningObjectives.map((item) => <li key={item}>{item}</li>)}</ul><h4>Verification</h4><p>{taskResult.result.verification.status} — {taskResult.result.verification.checkedEvidenceCount} evidence points checked.</p><small>{taskResult.result.verification.limitations.join(" ")}</small></div>}
       </section>
 
       <section className="two-col">
