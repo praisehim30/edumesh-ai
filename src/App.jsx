@@ -94,7 +94,7 @@ export default function App() {
         <div className="eyebrow"><GraduationCap size={15}/> MULTI-AGENT LEARNING NETWORK</div>
         <h1>Intelligence works<br/><span>better together.</span></h1>
         <p>Discover specialised educational agents, coordinate their work and make every contribution accountable.</p>
-        <div className="hero-meta"><span><Bot size={15}/> {agents.length} registered agents</span><span><ShieldCheck size={15}/> Human-supervised</span><span><Activity size={15}/> Demo mode</span></div>
+        <div className="hero-meta"><span><Bot size={15}/> {agents.length} registered agents</span><span><ShieldCheck size={15}/> Human-supervised</span><span><Activity size={15}/> AI-powered prototype</span></div>
       </section>
 
       <section className="section-head"><div><div className="eyebrow">NETWORK DIRECTORY</div><h2>Agent registry</h2><p>Registered identities, capabilities and permissions.</p></div><span className="count">{agents.length} AGENTS</span></section>
@@ -143,7 +143,7 @@ export default function App() {
           <div className="event-list">{events.length === 0 ? <div className="empty">No events yet. Agent activity will be recorded here.</div> : events.slice(0, 6).map((event) => <div className="event" key={event.id}><span className="event-dot"/><div><strong>{event.message}</strong><small>{new Date(event.createdAt).toLocaleString()}</small></div></div>)}</div>
         </article>
       </section>
-      <footer>EduMesh AI <span>·</span> Hackathon prototype <span>·</span> Deterministic demo mode</footer>
+      <footer>EduMesh AI <span>·</span> Hackathon prototype <span>·</span> AI-assisted, human-reviewed learning</footer>
     </main>
   );
 }
