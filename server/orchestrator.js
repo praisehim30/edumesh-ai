@@ -18,30 +18,33 @@ async function askModel(role, instructions, input, maxTokens = 1800) {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) throw new Error("AI is not configured. Add GROQ_API_KEY to your .env file and restart the server.");
   const model = process.env.GROQ_MODEL || "openai/gpt-oss-20b";
-  const payload = {
-    model,
-    temperature: 0.2,
-    max_tokens: maxTokens,
-    response_format: { type: "json_object" },
-    messages: [
-      { role: "system", content: `${instructions}\nReturn only a valid JSON object. Do not invent sources or claim you verified facts externally.` },
-      { role: "user", content: JSON.stringify(input) }
-    ]
-  };
+  const messages = [
+    { role: "system", content: `${instructions}\nRespond with one valid JSON object only. No Markdown fences, comments, or text before or after the JSON. Use double-quoted keys and string values. Do not invent sources or claim external verification.` },
+    { role: "user", content: JSON.stringify(input) }
+  ];
 
-  // Retry one transient rate-limit response after Groq's suggested reset interval.
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
       headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
+      body: JSON.stringify({ model, temperature: 0.1, max_tokens: maxTokens, messages })
     });
     const data = await response.json().catch(() => ({}));
     if (response.ok) {
       const content = data.choices?.[0]?.message?.content;
       if (!content) throw new Error(`${role} returned an empty response.`);
-      try { return JSON.parse(content); }
-      catch { throw new Error(`${role} returned invalid JSON. Please retry.`); }
+      const firstBrace = content.indexOf("{");
+      const lastBrace = content.lastIndexOf("}");
+      const candidate = firstBrace >= 0 && lastBrace > firstBrace ? content.slice(firstBrace, lastBrace + 1) : content;
+      try { return JSON.parse(candidate); }
+      catch {
+        if (attempt === 0) {
+          messages.push({ role: "assistant", content });
+          messages.push({ role: "user", content: "Your previous response was not valid JSON. Return the same information again as one corrected, complete JSON object. Do not omit required fields." });
+          continue;
+        }
+        throw new Error(`${role} returned invalid JSON after one repair attempt. Reduce the source material and retry.`);
+      }
     }
 
     const message = data.error?.message || `Groq request failed (${response.status}).`;
@@ -52,9 +55,9 @@ async function askModel(role, instructions, input, maxTokens = 1800) {
       await new Promise((resolve) => setTimeout(resolve, Math.ceil(waitSeconds * 1000)));
       continue;
     }
-    throw new Error(message);
+    throw new Error(`${role}: ${message}`);
   }
-  throw new Error("Groq rate limit persisted after one automatic retry. Please wait briefly and try again.");
+  throw new Error(`Groq could not complete the ${role} request. Please retry.`);
 }
 
 export async function runEducationTask({ topic, sourceText }) {
