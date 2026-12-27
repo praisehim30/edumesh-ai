@@ -51,3 +51,18 @@ The security demonstration uses ephemeral Ed25519 keypairs generated when the se
 The initial MVP now includes an agent registry, capability discovery, pause/resume controls, a deterministic three-agent education workflow, task-linked review validation, Ed25519 identity-proof demonstration, source-traceability checks and a dashboard security test panel.
 
 **Important:** The agents currently use deterministic demo logic. No external AI model has been connected yet. The source checker tests whether claims appear in supplied text; it does not prove that the source itself is correct.
+
+
+## Connect the real AI model (Groq Free tier)
+EduMesh uses one hosted model with three distinct agent instructions: Scholar (source analysis), Tutor (lesson design), and Veritas (critical evidence review). The default model is `openai/gpt-oss-20b`.
+
+1. Create a Groq account at https://console.groq.com/ and create an API key.
+2. In the project root, copy `.env.example` to a new file named `.env`.
+3. Replace `your_groq_api_key_here` with your key. Keep the key private; never commit `.env`.
+4. Run `npm install` and restart the app with `npm run dev`.
+5. Check `GET /api/health`: mode should be `groq-ai`.
+6. Submit a topic and source text from the dashboard. The task should show three AI-generated stages.
+
+If you have not configured a key, the API reports `not-configured` and task execution returns a clear setup error. No paid tier is required for the documented Groq Free plan, but quotas apply and may change. Check your own Groq Console Limits page before the demo.
+
+The API key is read only by the backend through environment variables. Do not put it in React/Vite code, browser storage, GitHub, screenshots or the hackathon submission.
