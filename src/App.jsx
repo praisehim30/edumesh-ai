@@ -56,7 +56,19 @@ export default function App() {
     }
   }
 
-  async function runSecurityDemo() {\n    setSecurityBusy(true);\n    try { const response = await fetch("/api/security/demo", { method: "POST" }); const data = await response.json(); setSecurityResults(data.results || []); await refresh(); }\n    finally { setSecurityBusy(false); }\n  }\n\n  async function runTask() {
+  async function runSecurityDemo() {
+    setSecurityBusy(true);
+    try {
+      const response = await fetch("/api/security/demo", { method: "POST" });
+      const data = await response.json();
+      setSecurityResults(data.results || []);
+      await refresh();
+    } finally {
+      setSecurityBusy(false);
+    }
+  }
+
+  async function runTask() {
     setBusy(true); setTaskError(""); setTaskResult(null);
     try {
       const response = await fetch("/api/tasks/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ topic, sourceText }) });
