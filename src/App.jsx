@@ -282,7 +282,7 @@ export default function App() {
         <div className="eyebrow">RED-TEAM VALIDATION</div><h2>Security attack simulations</h2>
         <p>Run reproducible demonstrations against the three challenge threats. These are controlled local tests using synthetic demo data.</p>
         <button className="primary-btn" onClick={runSecurityDemo} disabled={securityBusy}><ShieldCheck size={16}/>{securityBusy ? "Running tests..." : "Run security demonstrations"}</button>
-        {securityResults.length > 0 && <div className="security-results">{securityResults.map((item) => <div className="security-result" key={item.attack}><span className={item.passed ? "test-pass" : "test-fail"}>{item.passed ? "DEFENDED" : "CHECK"}</span><div><strong>{item.attack}</strong><small>{item.outcome}</small><small>{item.detail}</small></div></div>)}</div>}
+        {securityResults.length > 0 && <div className="security-results">{securityResults.map((item) => <div className="security-result" key={item.attack}><span className={item.passed ? "test-pass" : "test-fail"}>{item.passed ? "DEFENDED" : "CHECK"}</span><div><strong>{item.attack}</strong><small>{item.outcome}</small><small>{item.detail}</small><small>Attacker: {Array.isArray(item.attemptedBy) ? item.attemptedBy.join(", ") : item.attemptedBy}</small><small>Reputation change: {item.reputationChange > 0 ? "+" : ""}{item.reputationChange}</small></div></div>)}</div>}
       </section>
 
       <section className="two-col">
