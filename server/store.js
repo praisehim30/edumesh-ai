@@ -37,13 +37,11 @@ export const reputationHistory = [];
 function persistTrustData() {
   try {
     fs.mkdirSync(path.dirname(dataFile), { recursive: true });
-    const temporaryFile = dataFile + ".tmp";
-    fs.writeFileSync(temporaryFile, JSON.stringify({
+    fs.writeFileSync(dataFile, JSON.stringify({
       version: 1,
       agents: agents.map(({ id, reputation, status }) => ({ id, reputation, status })),
       reputationHistory: reputationHistory.slice(0, 2000)
     }, null, 2), "utf8");
-    fs.renameSync(temporaryFile, dataFile);
   } catch (error) {
     console.error("EduMesh trust data could not be persisted:", error.message);
   }
