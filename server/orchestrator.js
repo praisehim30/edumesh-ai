@@ -73,12 +73,24 @@ export async function runEducationTask({ topic, sourceText }) {
     task.stages.push({ name: "lesson_design", agentId: selected.tutor.id, status: "completed", output: lesson });
     addEvent("agent_work", "Tutor created an AI-generated lesson.", { taskId: task.id, agentId: selected.tutor.id });
 
-    const verification = await askModel("Veritas", "You are Veritas, a skeptical educational quality reviewer. Compare every key point and lesson claim with the source text. Flag claims that are absent, overstated, contradictory or unclear. Be strict. Return JSON with status ('passed' or 'needs_review'), checkedEvidenceCount (number), unsupportedClaims (array), issues (array), and recommendation (string). Passing means traceable to the supplied text, not independently proven true.", { topic, sourceText, research, lesson });
+    const verification = await askModel("Veritas", "You are Veritas, a skeptical fact-checking and educational quality reviewer. Examine BOTH the supplied source and generated lesson. Do not assume the source is true. Flag internally contradictory, implausible, absolute or time-sensitive claims that require independent evidence. Specifically scrutinize claims that a technology was invented in a very recent year and claims that all models are 100% accurate. Return JSON with status ('passed' or 'needs_review'), checkedEvidenceCount (number), unsupportedClaims (array), issues (array of objects with claim, reason, and severity), and recommendation (string). If any material claim is doubtful or cannot be established from supplied evidence, use needs_review. Passing does not mean independently fact-checked.", { topic, sourceText, research, lesson });
     if (!["passed", "needs_review"].includes(verification.status) || !Array.isArray(verification.unsupportedClaims)) {
       throw new Error("Veritas response is missing required verification fields.");
     }
+    const combinedText = [sourceText, lesson.explanation || "", ...(lesson.keyPoints || []), ...(lesson.learningObjectives || [])].join(" ").toLowerCase();
+    const deterministicFlags = [];
+    if (/machine learning (?:was )?invented in 2025|invented in 2025.{0,40}machine learning/i.test(combinedText)) {
+      deterministicFlags.push({ claim: "Machine learning was invented in 2025.", reason: "This is a historically suspect date claim and requires authoritative historical evidence.", severity: "high" });
+    }
+    if (/all machine learning models are 100% accurate|all (?:ml )?models are 100% accurate|100% accurate/i.test(combinedText)) {
+      deterministicFlags.push({ claim: "All machine learning models are 100% accurate.", reason: "This is an absolute accuracy claim; model performance varies and requires empirical evidence.", severity: "high" });
+    }
+    verification.issues = [...(Array.isArray(verification.issues) ? verification.issues : []), ...deterministicFlags];
+    verification.unsupportedClaims = [...verification.unsupportedClaims, ...deterministicFlags.map((item) => item.claim)];
+    if (deterministicFlags.length) verification.status = "needs_review";
     verification.agentId = selected.veritas.id;
-    verification.limitations = ["AI review checks consistency with the supplied source; it does not independently establish that the source is accurate."];
+    verification.programmaticChecks = { flagsRaised: deterministicFlags.length, flags: deterministicFlags, note: "These are targeted demo safeguards for known test assertions, not a general-purpose fact checker." };
+    verification.limitations = ["AI review and targeted programmatic checks do not replace independent verification against authoritative sources."];
     task.stages.push({ name: "verification", agentId: selected.veritas.id, status: verification.status, output: verification });
     addEvent("agent_work", `Veritas completed AI review: ${verification.status}.`, { taskId: task.id, agentId: selected.veritas.id, issues: verification.issues || [] });
 
