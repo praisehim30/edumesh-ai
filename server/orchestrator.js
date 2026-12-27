@@ -87,10 +87,28 @@ export async function runEducationTask({ topic, sourceText }) {
     task.stages.push({ name: "lesson_design", agentId: selected.tutor.id, status: "completed", output: lesson });
     addEvent("agent_work", "Tutor created an AI-generated lesson.", { taskId: task.id, agentId: selected.tutor.id });
 
-    const verification = await askModel("Veritas", "You are Veritas, a skeptical fact-checking and educational quality reviewer. Examine BOTH the supplied source and generated lesson. Do not assume the source is true. Flag internally contradictory, implausible, absolute or time-sensitive claims that require independent evidence. Specifically scrutinize claims that a technology was invented in a very recent year and claims that all models are 100% accurate. Return JSON with status ('passed' or 'needs_review'), checkedEvidenceCount (number), unsupportedClaims (array), issues (array of objects with claim, reason, and severity), and recommendation (string). If any material claim is doubtful or cannot be established from supplied evidence, use needs_review. Passing does not mean independently fact-checked.", { topic, sourceText, research, lesson });
+    const verification = await askModel("Veritas", "You are Veritas, a skeptical educational evidence auditor. Examine the supplied source and generated lesson. Do not assume the source is true. Return JSON with: status ('passed' or 'needs_review'), checkedEvidenceCount (number), unsupportedClaims (array), issues (array of objects with claim, reason, severity), claimChecks (array of objects with claim, assessment ('supported_by_source'|'partially_supported'|'not_found_in_source'|'requires_external_verification'), evidenceQuote (an exact contiguous quotation copied from sourceText or empty string), and explanation), and recommendation (string). For each important factual claim in the lesson, assess whether the source supports it. Never invent or paraphrase evidenceQuote: it must be copied verbatim from sourceText. If evidence cannot be located, use an empty quote and not_found_in_source or requires_external_verification. Flag contradictions, implausible, absolute and time-sensitive claims. Passing does not mean independently fact-checked.", { topic, sourceText, research, lesson });
     if (!["passed", "needs_review"].includes(verification.status) || !Array.isArray(verification.unsupportedClaims)) {
       throw new Error("Veritas response is missing required verification fields.");
     }
+    // Validate every model-provided evidence quotation against the original source.
+    const sourceForMatching = String(sourceText || "");
+    verification.claimChecks = (Array.isArray(verification.claimChecks) ? verification.claimChecks : []).map((item) => {
+      const quote = typeof item.evidenceQuote === "string" ? item.evidenceQuote.trim() : "";
+      const exactMatch = quote.length > 0 && sourceForMatching.includes(quote);
+      return {
+        ...item,
+        evidenceQuote: exactMatch ? quote : "",
+        evidenceStatus: exactMatch ? "exact_source_match" : "no_verified_source_quote",
+        assessment: exactMatch ? item.assessment : (item.assessment === "supported_by_source" ? "not_found_in_source" : (item.assessment || "requires_external_verification"))
+      };
+    });
+    verification.counts = {
+      ...(verification.counts || {}),
+      claimChecksReturned: verification.claimChecks.length,
+      exactSourceMatches: verification.claimChecks.filter((item) => item.evidenceStatus === "exact_source_match").length,
+      claimsWithoutVerifiedQuote: verification.claimChecks.filter((item) => item.evidenceStatus !== "exact_source_match").length
+    };
     const combinedText = `${sourceText} ${JSON.stringify(lesson)}`.toLowerCase();
     const deterministicFlags = [];
     if (/machine learning (?:was )?invented in 2025|invented in 2025.{0,40}machine learning/i.test(combinedText)) {
