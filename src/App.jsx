@@ -120,7 +120,142 @@ export default function App() {
         <label htmlFor="sourceText">Supplied learning material</label><textarea id="sourceText" rows="4" value={sourceText} onChange={(e) => setSourceText(e.target.value)} />
         <button className="primary-btn" onClick={runTask} disabled={busy || !topic.trim()}>{busy ? "Generating lecture notes..." : "Generate lecture notes with 3 agents"}</button>
         {taskError && <p className="error">{taskError}</p>}
-        {taskResult && <div className="task-result"><div className="result-heading"><strong>{taskResult.result.lesson.title}</strong><span className={taskResult.status}>{taskResult.status.replace("_"," ")}</span></div><p>Agents: {Object.values(taskResult.assignedAgents).join(" · ")}</p><h4>Learning objectives</h4><ul>{taskResult.result.lesson.learningObjectives.map((item, index) => <li key={index}>{item}</li>)}</ul>{taskResult.result.lesson.estimatedStudyTime && <p><strong>Estimated study time:</strong> {taskResult.result.lesson.estimatedStudyTime}</p>}<h4>Introduction</h4><p>{taskResult.result.lesson.introduction}</p><h4>Lecture notes</h4>{(taskResult.result.lesson.sections || []).map((section, index) => <section className="note-section" key={index}><h5>{index + 1}. {section.heading}</h5><p>{section.explanation}</p>{section.keyPoints?.length > 0 && <ul>{section.keyPoints.map((point, pointIndex) => <li key={pointIndex}>{point}</li>)}</ul>}{section.example && <p className="note-example"><strong>Example:</strong> {section.example}</p>}</section>)}{taskResult.result.lesson.keyTerms?.length > 0 && <><h4>Key terms</h4><dl className="key-terms">{taskResult.result.lesson.keyTerms.map((item, index) => <div key={index}><dt>{item.term}</dt><dd>{item.definition}</dd></div>)}</dl></>}{taskResult.result.lesson.workedExamples?.length > 0 && <><h4>Worked examples</h4>{taskResult.result.lesson.workedExamples.map((item, index) => <section className="note-section" key={index}><h5>{item.title}</h5><ol>{(item.steps || []).map((step, stepIndex) => <li key={stepIndex}>{step}</li>)}</ol><p><strong>Takeaway:</strong> {item.takeaway}</p></section>)}</>}{taskResult.result.lesson.summary?.length > 0 && <><h4>Summary</h4><ul>{taskResult.result.lesson.summary.map((item, index) => <li key={index}>{item}</li>)}</ul></>}{taskResult.result.lesson.practiceQuestions?.length > 0 && <><h4>Revision questions and answers</h4>{taskResult.result.lesson.practiceQuestions.map((item, index) => <section className="note-section" key={index}><p><strong>{index + 1}. {item.question}</strong></p><p><strong>Answer:</strong> {item.answer}</p>{item.explanation && <p>{item.explanation}</p>}</section>}</>}{taskResult.result.lesson.studyTips?.length > 0 && <><h4>Study tips</h4><ul>{taskResult.result.lesson.studyTips.map((item, index) => <li key={index}>{item}</li>)}</ul></>}<p className="evidence-note"><strong>Source note:</strong> {taskResult.result.lesson.evidenceNote}</p><h4>Verification</h4><p><strong>{taskResult.result.verification.counts?.uniqueClaimsFlagged ?? taskResult.result.verification.issues?.length ?? 0}</strong> unique claims flagged · <strong>{taskResult.result.verification.counts?.programmaticSafeguardsTriggered ?? taskResult.result.verification.programmaticChecks?.flagsRaised ?? 0}</strong> programmatic safeguards triggered · <strong>{taskResult.result.verification.counts?.aiReportedEvidencePoints ?? taskResult.result.verification.checkedEvidenceCount ?? "Not reported"}</strong> AI-reported evidence points.</p>{taskResult.result.verification.issues?.length > 0 && <ul className="verification-issues">{taskResult.result.verification.issues.map((issue, index) => <li key={index}><strong>{typeof issue === "string" ? issue : issue.claim}</strong>{typeof issue === "object" && <><span>{issue.reason}</span><small>Detected by: {(issue.detectionSources || ["AI review"]).join(" + ")}</small></>}</li>)}</ul>}<small>{taskResult.result.verification.limitations.join(" ")}</small></div>}
+        {taskResult && (
+          <div className="task-result">
+            <div className="result-heading">
+              <strong>{taskResult.result.lesson.title}</strong>
+              <span className={taskResult.status}>{taskResult.status.replace("_", " ")}</span>
+            </div>
+            <p>Agents: {Object.values(taskResult.assignedAgents).join(" · ")}</p>
+
+            <h4>Learning objectives</h4>
+            <ul>
+              {(taskResult.result.lesson.learningObjectives || []).map((item, index) => (
+                <li key={index}>{item}</li>
+              ))}
+            </ul>
+
+            {taskResult.result.lesson.estimatedStudyTime && (
+              <p><strong>Estimated study time:</strong> {taskResult.result.lesson.estimatedStudyTime}</p>
+            )}
+
+            <h4>Introduction</h4>
+            <p>{taskResult.result.lesson.introduction}</p>
+
+            <h4>Lecture notes</h4>
+            {(taskResult.result.lesson.sections || []).map((section, index) => (
+              <section className="note-section" key={index}>
+                <h5>{index + 1}. {section.heading}</h5>
+                <p>{section.explanation}</p>
+                {section.keyPoints?.length > 0 && (
+                  <ul>
+                    {section.keyPoints.map((point, pointIndex) => (
+                      <li key={pointIndex}>{point}</li>
+                    ))}
+                  </ul>
+                )}
+                {section.example && (
+                  <p className="note-example"><strong>Example:</strong> {section.example}</p>
+                )}
+              </section>
+            ))}
+
+            {taskResult.result.lesson.keyTerms?.length > 0 && (
+              <>
+                <h4>Key terms</h4>
+                <dl className="key-terms">
+                  {taskResult.result.lesson.keyTerms.map((item, index) => (
+                    <div key={index}>
+                      <dt>{item.term}</dt>
+                      <dd>{item.definition}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </>
+            )}
+
+            {taskResult.result.lesson.workedExamples?.length > 0 && (
+              <>
+                <h4>Worked examples</h4>
+                {taskResult.result.lesson.workedExamples.map((item, index) => (
+                  <section className="note-section" key={index}>
+                    <h5>{item.title}</h5>
+                    <ol>
+                      {(item.steps || []).map((step, stepIndex) => (
+                        <li key={stepIndex}>{step}</li>
+                      ))}
+                    </ol>
+                    <p><strong>Takeaway:</strong> {item.takeaway}</p>
+                  </section>
+                ))}
+              </>
+            )}
+
+            {taskResult.result.lesson.summary?.length > 0 && (
+              <>
+                <h4>Summary</h4>
+                <ul>
+                  {taskResult.result.lesson.summary.map((item, index) => (
+                    <li key={index}>{item}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+
+            {taskResult.result.lesson.practiceQuestions?.length > 0 && (
+              <>
+                <h4>Revision questions and answers</h4>
+                {taskResult.result.lesson.practiceQuestions.map((item, index) => (
+                  <section className="note-section" key={index}>
+                    <p><strong>{index + 1}. {item.question}</strong></p>
+                    <p><strong>Answer:</strong> {item.answer}</p>
+                    {item.explanation && <p>{item.explanation}</p>}
+                  </section>
+                ))}
+              </>
+            )}
+
+            {taskResult.result.lesson.studyTips?.length > 0 && (
+              <>
+                <h4>Study tips</h4>
+                <ul>
+                  {taskResult.result.lesson.studyTips.map((item, index) => (
+                    <li key={index}>{item}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+
+            <p className="evidence-note">
+              <strong>Source note:</strong> {taskResult.result.lesson.evidenceNote}
+            </p>
+
+            <h4>Verification</h4>
+            <p>
+              <strong>{taskResult.result.verification.counts?.uniqueClaimsFlagged ?? taskResult.result.verification.issues?.length ?? 0}</strong> unique claims flagged ·{" "}
+              <strong>{taskResult.result.verification.counts?.programmaticSafeguardsTriggered ?? taskResult.result.verification.programmaticChecks?.flagsRaised ?? 0}</strong> programmatic safeguards triggered ·{" "}
+              <strong>{taskResult.result.verification.counts?.aiReportedEvidencePoints ?? taskResult.result.verification.checkedEvidenceCount ?? "Not reported"}</strong> AI-reported evidence points.
+            </p>
+
+            {taskResult.result.verification.issues?.length > 0 && (
+              <ul className="verification-issues">
+                {taskResult.result.verification.issues.map((issue, index) => (
+                  <li key={index}>
+                    <strong>{typeof issue === "string" ? issue : issue.claim}</strong>
+                    {typeof issue === "object" && (
+                      <>
+                        <span>{issue.reason}</span>
+                        <small>Detected by: {(issue.detectionSources || ["AI review"]).join(" + ")}</small>
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <small>{(taskResult.result.verification.limitations || []).join(" ")}</small>
+          </div>
+        )}
       </section>
 
       <section className="panel security-panel">
