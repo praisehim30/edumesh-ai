@@ -25,6 +25,8 @@ export default function App() {
   const [sourceText, setSourceText] = useState("Supervised learning is a type of machine learning where a model learns from labelled examples. Each training example contains input data and a known target output. Classification predicts categories, while regression predicts continuous numerical values.");
   const [taskResult, setTaskResult] = useState(null);
   const [taskError, setTaskError] = useState("");
+  const [reviewNote, setReviewNote] = useState("");
+  const [reviewBusy, setReviewBusy] = useState(false);
   const [securityResults, setSecurityResults] = useState([]);
   const [securityBusy, setSecurityBusy] = useState(false);
 
@@ -78,6 +80,28 @@ export default function App() {
       if (!response.ok) throw new Error(data.error || "Task failed");
       setTaskResult(data.task); await refresh();
     } catch (error) { setTaskError(error.message); } finally { setBusy(false); }
+  }
+
+  async function submitHumanReview(action) {
+    if (!taskResult?.id) return;
+    if (action !== "approve" && !reviewNote.trim()) {
+      setTaskError("Add a note when requesting changes or rejecting a lesson.");
+      return;
+    }
+    setReviewBusy(true); setTaskError("");
+    try {
+      const response = await fetch(`/api/tasks/${taskResult.id}/review`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, note: reviewNote })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Review could not be saved.");
+      setTaskResult(data.task);
+      setReviewNote("");
+      await refresh();
+    } catch (error) { setTaskError(error.message); }
+    finally { setReviewBusy(false); }
   }
 
   async function control(agent, action) {
@@ -328,6 +352,36 @@ export default function App() {
             )}
 
             <small>{(taskResult.result.verification.limitations || []).join(" ")}</small>
+
+            <section className="human-review">
+              <h4>Human review and approval</h4>
+              <p>AI verification: <strong>{taskResult.result.verification.status.replaceAll("_", " ")}</strong>. The lesson remains unpublished until a human reviewer decides.</p>
+              {taskResult.review && (
+                <p className="review-status">Decision: <strong>{taskResult.review.status.replaceAll("_", " ")}</strong> · {taskResult.review.reviewedAt}</p>
+              )}
+              {["awaiting_human_review", "revision_requested"].includes(taskResult.status) ? (
+                <>
+                  <label htmlFor="reviewNote">Reviewer note (required for rejection or revision)</label>
+                  <textarea id="reviewNote" rows="3" value={reviewNote} onChange={(e) => setReviewNote(e.target.value)} placeholder="Explain what should be corrected or why the lesson is rejected." />
+                  <div className="review-actions">
+                    <button className="primary-btn" onClick={() => submitHumanReview("approve")} disabled={reviewBusy}>Approve lesson</button>
+                    <button className="control-btn" onClick={() => submitHumanReview("request_revision")} disabled={reviewBusy || !reviewNote.trim()}>Request revision</button>
+                    <button className="control-btn" onClick={() => submitHumanReview("reject")} disabled={reviewBusy || !reviewNote.trim()}>Reject lesson</button>
+                  </div>
+                </>
+              ) : (
+                <p>This task has a recorded human decision. Its history remains attached to the task.</p>
+              )}
+              {taskResult.reviewHistory?.length > 0 && (
+                <div className="review-history">
+                  <strong>Decision history</strong>
+                  {taskResult.reviewHistory.map((item) => (
+                    <p key={item.id}>{item.status.replaceAll("_", " ")} · {item.reviewedAt}{item.note ? ` — ${item.note}` : ""}</p>
+                  ))}
+                </div>
+              )}
+            </section>
+
           </div>
         )}
       </section>
