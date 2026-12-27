@@ -1,0 +1,104 @@
+import { useEffect, useState } from "react";
+import { Activity, Bot, ShieldCheck, Network, Pause, Play, Search, GraduationCap } from "lucide-react";
+
+const capabilityLabels = {
+  source_analysis: "Source analysis",
+  concept_extraction: "Concept extraction",
+  reference_mapping: "Reference mapping",
+  lesson_design: "Lesson design",
+  simplification: "Simplification",
+  quiz_generation: "Quiz generation",
+  claim_verification: "Claim verification",
+  quality_review: "Quality review",
+  evidence_check: "Evidence check"
+};
+
+export default function App() {
+  const [agents, setAgents] = useState([]);
+  const [events, setEvents] = useState([]);
+  const [health, setHealth] = useState("Checking");
+  const [query, setQuery] = useState("lesson_design,claim_verification");
+  const [matches, setMatches] = useState([]);
+  const [busy, setBusy] = useState(false);
+
+  async function refresh() {
+    try {
+      const [agentRes, eventRes, healthRes] = await Promise.all([
+        fetch("/api/agents"), fetch("/api/events"), fetch("/api/health")
+      ]);
+      const [agentData, eventData, healthData] = await Promise.all([
+        agentRes.json(), eventRes.json(), healthRes.json()
+      ]);
+      setAgents(agentData.agents);
+      setEvents(eventData.events);
+      setHealth(healthData.status === "ok" ? "Operational" : "Unavailable");
+    } catch {
+      setHealth("API unavailable");
+    }
+  }
+
+  useEffect(() => { refresh(); }, []);
+
+  async function discover() {
+    setBusy(true);
+    try {
+      const response = await fetch("/api/agents/discover?capabilities=" + encodeURIComponent(query));
+      const data = await response.json();
+      setMatches(data.matches || []);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function control(agent, action) {
+    await fetch(`/api/agents/${agent.id}/${action}`, { method: "POST" });
+    await refresh();
+  }
+
+  return (
+    <main className="shell">
+      <header className="topbar">
+        <a className="brand" href="#"><span className="brand-mark"><Network size={21}/></span><span>EduMesh<span className="brand-ai"> AI</span><small>TRUSTED EDUCATIONAL AGENT NETWORK</small></span></a>
+        <div className="status"><span className="pulse"/> {health}</div>
+      </header>
+
+      <section className="hero">
+        <div className="eyebrow"><GraduationCap size={15}/> MULTI-AGENT LEARNING NETWORK</div>
+        <h1>Intelligence works<br/><span>better together.</span></h1>
+        <p>Discover specialised educational agents, coordinate their work and make every contribution accountable.</p>
+        <div className="hero-meta"><span><Bot size={15}/> {agents.length} registered agents</span><span><ShieldCheck size={15}/> Human-supervised</span><span><Activity size={15}/> Demo mode</span></div>
+      </section>
+
+      <section className="section-head"><div><div className="eyebrow">NETWORK DIRECTORY</div><h2>Agent registry</h2><p>Registered identities, capabilities and permissions.</p></div><span className="count">{agents.length} AGENTS</span></section>
+
+      <section className="agent-grid">
+        {agents.map((agent, index) => (
+          <article className="agent-card" key={agent.id}>
+            <div className="card-top"><div className={"agent-icon icon-" + index}><Bot size={22}/></div><span className={"agent-state " + agent.status}>{agent.status}</span></div>
+            <h3>{agent.name}</h3><p className="role">{agent.role} · {agent.id}</p>
+            <p className="description">{agent.description}</p>
+            <div className="capabilities">{agent.capabilities.map((cap) => <span key={cap}>{capabilityLabels[cap] || cap}</span>)}</div>
+            <div className="reputation"><div><span>Reputation</span><strong>{agent.reputation}/100</strong></div><div className="meter"><i style={{width: agent.reputation + "%"}}/></div></div>
+            <div className="permissions"><strong>PERMISSIONS</strong><p>{agent.permissions.join(" · ")}</p></div>
+            <button className="control-btn" onClick={() => control(agent, agent.status === "active" ? "pause" : "resume")}>{agent.status === "active" ? <Pause size={14}/> : <Play size={14}/>} {agent.status === "active" ? "Pause agent" : "Resume agent"}</button>
+          </article>
+        ))}
+      </section>
+
+      <section className="two-col">
+        <article className="panel">
+          <div className="eyebrow">AUTONOMOUS DISCOVERY</div><h2>Find a collaborator</h2><p>Search the registry by required capabilities. The network ranks active agents by capability match and reputation.</p>
+          <label htmlFor="capabilities">Required capabilities (comma-separated)</label>
+          <input id="capabilities" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <button className="primary-btn" onClick={discover} disabled={busy}><Search size={16}/>{busy ? "Searching..." : "Discover agents"}</button>
+          {matches.length > 0 && <div className="match-list">{matches.map((agent) => <div className="match" key={agent.id}><span><strong>{agent.name}</strong><small>{agent.matchedCapabilities.join(", ")}</small></span><b>{agent.reputation} trust</b></div>)}</div>}
+        </article>
+        <article className="panel">
+          <div className="eyebrow">AUDIT TRAIL</div><h2>Network activity</h2><p>Human actions and network events will appear here as the system runs.</p>
+          <div className="event-list">{events.length === 0 ? <div className="empty">No events yet. Agent activity will be recorded here.</div> : events.slice(0, 6).map((event) => <div className="event" key={event.id}><span className="event-dot"/><div><strong>{event.message}</strong><small>{new Date(event.createdAt).toLocaleString()}</small></div></div>)}</div>
+        </article>
+      </section>
+      <footer>EduMesh AI <span>·</span> Hackathon prototype <span>·</span> Deterministic demo mode</footer>
+    </main>
+  );
+}
