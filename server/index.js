@@ -126,6 +126,34 @@ app.post("/api/tasks/:id/review", (req, res) => {
   res.json({ task, review });
 });
 
+app.post("/api/tasks/:id/revise", async (req, res) => {
+  const original = tasks.find((item) => item.id === req.params.id);
+  if (!original) return res.status(404).json({ error: "Task not found." });
+  if (original.status !== "revision_requested" || !original.review?.note) {
+    return res.status(409).json({ error: "A recorded revision request is required before rerunning the agents." });
+  }
+  if (!original.sourceText) {
+    return res.status(409).json({ error: "This task predates source retention. Create a new task with the original source material, then request revisions on that task." });
+  }
+  try {
+    const revised = await runEducationTask({
+      topic: original.topic,
+      sourceText: original.sourceText,
+      revisionFeedback: original.review.note,
+      previousLesson: original.result.lesson,
+      parentTaskId: original.id
+    });
+    original.revisionTaskId = revised.id;
+    original.status = "revision_in_progress";
+    addEvent("task_revision", `Revision task ${revised.id} created from ${original.id}.`, {
+      taskId: original.id, revisionTaskId: revised.id
+    });
+    res.status(201).json({ originalTask: original, revisedTask: revised });
+  } catch (error) {
+    res.status(502).json({ error: error.message });
+  }
+});
+
 app.post("/api/tasks/run", async (req, res) => {
   const topic = String(req.body.topic || "").trim();
   const sourceText = String(req.body.sourceText || "").trim();
