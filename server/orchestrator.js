@@ -93,18 +93,26 @@ export async function runEducationTask({ topic, sourceText }) {
     }
     // Validate every model-provided evidence quotation against the original source.
     const sourceForMatching = String(sourceText || "");
+    const normalizeEvidenceText = (value) => String(value || "")
+      .normalize("NFKC")
+      .replace(/[‘’]/g, "'")
+      .replace(/[“”]/g, '"')
+      .replace(/[–—]/g, "-")
+      .replace(/\\s+/g, " ")
+      .trim()
+      .toLowerCase();
+    const normalizedSource = normalizeEvidenceText(sourceForMatching);
     verification.claimChecks = (Array.isArray(verification.claimChecks) ? verification.claimChecks : []).map((item) => {
       const quote = typeof item.evidenceQuote === "string" ? item.evidenceQuote.trim() : "";
-      const exactMatch = quote.length > 0 && sourceForMatching.includes(quote);
+      const exactMatch = quote.length > 0 && normalizedSource.includes(normalizeEvidenceText(quote));
       return {
         ...item,
         evidenceQuote: exactMatch ? quote : "",
         evidenceStatus: exactMatch ? "exact_source_match" : "no_verified_source_quote",
-        assessment: exactMatch ? item.assessment : (item.assessment === "supported_by_source" ? "not_found_in_source" : (item.assessment || "requires_external_verification"))
+        assessment: item.assessment || "requires_external_verification"
       };
     });
-    verification.counts = {
-      ...(verification.counts || {}),
+    const claimEvidenceCounts = {
       claimChecksReturned: verification.claimChecks.length,
       exactSourceMatches: verification.claimChecks.filter((item) => item.evidenceStatus === "exact_source_match").length,
       claimsWithoutVerifiedQuote: verification.claimChecks.filter((item) => item.evidenceStatus !== "exact_source_match").length
@@ -146,6 +154,7 @@ export async function runEducationTask({ topic, sourceText }) {
     if (deterministicFlags.length || verification.issues.length) verification.status = "needs_review";
     verification.agentId = selected.veritas.id;
     verification.counts = {
+      ...claimEvidenceCounts,
       aiReportedEvidencePoints: Number.isFinite(verification.checkedEvidenceCount) ? verification.checkedEvidenceCount : null,
       uniqueClaimsFlagged: verification.issues.length,
       programmaticSafeguardsTriggered: deterministicFlags.length
