@@ -1,6 +1,7 @@
 import express from "express";
 import cors from "cors";
 import { agents, tasks, events, reviews, addEvent } from "./store.js";
+import { runEducationTask } from "./orchestrator.js";
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -36,6 +37,21 @@ app.get("/api/agents/discover", (req, res) => {
 app.get("/api/events", (_req, res) => res.json({ events }));
 app.get("/api/reviews", (_req, res) => res.json({ reviews }));
 app.get("/api/tasks", (_req, res) => res.json({ tasks }));
+
+app.post("/api/tasks/run", async (req, res) => {
+  const topic = String(req.body.topic || "").trim();
+  const sourceText = String(req.body.sourceText || "").trim();
+  if (!topic) return res.status(400).json({ error: "A topic is required." });
+  if (topic.length > 160 || sourceText.length > 12000) {
+    return res.status(400).json({ error: "Topic or source text exceeds the demo limits." });
+  }
+  try {
+    const task = await runEducationTask({ topic, sourceText });
+    res.status(201).json({ task });
+  } catch (error) {
+    res.status(409).json({ error: error.message });
+  }
+});
 
 app.post("/api/agents/:id/pause", (req, res) => {
   const agent = agents.find((item) => item.id === req.params.id);
