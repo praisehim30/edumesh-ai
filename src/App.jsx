@@ -145,6 +145,25 @@ export default function App() {
             </div>
             <p>Agents: {Object.values(taskResult.assignedAgents).join(" · ")}</p>
 
+            {taskResult.handoffs?.length > 0 && (
+              <>
+                <h4>Agent communication and handoffs</h4>
+                <div className="event-list handoff-list">
+                  {taskResult.handoffs.map((handoff) => (
+                    <div className="event" key={handoff.id}>
+                      <span className="event-dot" />
+                      <div>
+                        <strong>{handoff.fromAgentId} → {handoff.toAgentId === "human-operator" ? "Human reviewer" : handoff.toAgentId}</strong>
+                        <small>{handoff.artifact}</small>
+                        <small>{handoff.summary}</small>
+                        <small>Status: {handoff.status.replaceAll("_", " ")}</small>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+
             {taskResult.discovery && (
               <>
                 <h4>Why these agents were selected</h4>
