@@ -142,8 +142,25 @@ export async function runEducationTask({ topic, sourceText }) {
     model: process.env.GROQ_MODEL || "openai/gpt-oss-20b",
     assignedAgents: Object.fromEntries(Object.entries(selected).map(([role, agent]) => [role, agent.id])),
     discovery: Object.fromEntries(Object.entries(selected).map(([role, agent]) => [role, agent.discovery])),
-    createdAt: new Date().toISOString(), stages: []
+    createdAt: new Date().toISOString(), stages: [], handoffs: []
   };
+  const recordHandoff = (fromRole, toRole, artifact, summary) => {
+    const handoff = {
+      id: `handoff-${task.handoffs.length + 1}`,
+      fromAgentId: selected[fromRole].id,
+      toAgentId: selected[toRole].id,
+      artifact,
+      summary,
+      status: "delivered",
+      createdAt: new Date().toISOString()
+    };
+    task.handoffs.push(handoff);
+    addEvent("agent_handoff", `${selected[fromRole].name} handed ${artifact} to ${selected[toRole].name}.`, {
+      taskId: task.id, handoffId: handoff.id, fromAgentId: handoff.fromAgentId, toAgentId: handoff.toAgentId, artifact
+    });
+    return handoff;
+  };
+
   tasks.unshift(task);
   addEvent("task", `AI task created: ${topic}`, { taskId: task.id, mode: task.mode });
 
@@ -166,12 +183,14 @@ export async function runEducationTask({ topic, sourceText }) {
     research.keyTerms = research.keyTerms.map((item) => typeof item === "string" ? { term: item, definition: "Definition not provided in the source." } : item).filter((item) => item && typeof item.term === "string");
     task.stages.push({ name: "research", agentId: selected.scholar.id, status: "completed", output: research });
     addEvent("agent_work", "Scholar completed AI source analysis.", { taskId: task.id, agentId: selected.scholar.id });
+    recordHandoff("scholar", "tutor", "research summary and key terms", "Scholar passed source-grounded findings to Tutor for lesson development.");
 
     const lesson = await askModel("Tutor", "You are Tutor, a university-level instructional designer. Create well-organised beginner-friendly lecture notes grounded strictly in the supplied source and Scholar research. Do not introduce new factual claims, examples presented as real events, citations, dates, statistics or references that are absent from the supplied material. If the source does not support enough content for 4-7 sections, create fewer sections rather than padding the lesson. You may create clearly labelled hypothetical teaching examples, but do not present their details as factual evidence. The evidenceNote must accurately disclose any limitations and must never claim that all content came solely from the source if you added general background. Do not prefix section headings or worked-example steps with numbering; the interface numbers them. Return JSON with: title (string), courseLevel (string), estimatedStudyTime (string), learningObjectives (array of 4-6 measurable objectives), introduction (string), sections (array of 4-7 objects with heading, explanation, keyPoints array, and example string), keyTerms (array of objects with term and definition), workedExamples (array of objects with title, steps array, and takeaway), summary (array of concise points), practiceQuestions (array of objects with question, answer, and explanation), studyTips (array), and evidenceNote (string describing source limitations). Make the notes coherent and sufficiently detailed to study from, not merely an outline.", { topic, sourceText, research });
     if (!Array.isArray(lesson.learningObjectives) || !Array.isArray(lesson.practiceQuestions) || !Array.isArray(lesson.sections) || !lesson.introduction || !Array.isArray(lesson.keyTerms) || !Array.isArray(lesson.summary)) throw new Error("Tutor response is missing required lecture-note sections. Please retry.");
     lesson.agentId = selected.tutor.id;
     task.stages.push({ name: "lesson_design", agentId: selected.tutor.id, status: "completed", output: lesson });
     addEvent("agent_work", "Tutor created an AI-generated lesson.", { taskId: task.id, agentId: selected.tutor.id });
+    recordHandoff("tutor", "veritas", "draft lesson and learning objectives", "Tutor passed the structured lesson to Veritas for evidence and quality review.");
 
     const lessonForAudit = {
       title: lesson.title,
@@ -257,6 +276,8 @@ export async function runEducationTask({ topic, sourceText }) {
     verification.limitations = ["AI-reported evidence-point counts are model estimates, not independently measured source citations.", "AI review and targeted programmatic checks do not replace independent verification against authoritative sources."];
     task.stages.push({ name: "verification", agentId: selected.veritas.id, status: verification.status, output: verification });
     addEvent("agent_work", `Veritas completed AI review: ${verification.status}.`, { taskId: task.id, agentId: selected.veritas.id, issues: verification.issues || [] });
+    task.handoffs.push({ id: `handoff-${task.handoffs.length + 1}`, fromAgentId: selected.veritas.id, toAgentId: "human-operator", artifact: "verification report", summary: `Veritas submitted its review with status: ${verification.status}.`, status: "awaiting_human_review", createdAt: new Date().toISOString() });
+    addEvent("agent_handoff", "Veritas submitted its verification report for human review.", { taskId: task.id, agentId: selected.veritas.id, status: verification.status });
 
     task.status = verification.status === "passed" ? "completed" : "needs_review";
     task.result = { lesson, verification, research };
