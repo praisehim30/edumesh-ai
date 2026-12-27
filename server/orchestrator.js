@@ -31,8 +31,16 @@ async function askModel(role, instructions, input, maxTokens = 1800) {
     });
     const data = await response.json().catch(() => ({}));
     if (response.ok) {
-      const content = data.choices?.[0]?.message?.content;
-      if (!content) throw new Error(`${role} returned an empty response.`);
+      const choice = data.choices?.[0];
+      const content = choice?.message?.content;
+      if (typeof content !== "string" || !content.trim()) {
+        const finishReason = choice?.finish_reason || "unknown";
+        if (attempt === 0) {
+          messages.push({ role: "user", content: "Your previous response contained no usable message content. Return a concise JSON object now. Keep arrays short and include every required field." });
+          continue;
+        }
+        throw new Error(`${role} returned no usable content (finish reason: ${finishReason}). The model may have exhausted its output/reasoning budget; retry with shorter source material.`);
+      }
       const firstBrace = content.indexOf("{");
       const lastBrace = content.lastIndexOf("}");
       const candidate = firstBrace >= 0 && lastBrace > firstBrace ? content.slice(firstBrace, lastBrace + 1) : content;
@@ -104,7 +112,15 @@ export async function runEducationTask({ topic, sourceText }) {
     task.stages.push({ name: "lesson_design", agentId: selected.tutor.id, status: "completed", output: lesson });
     addEvent("agent_work", "Tutor created an AI-generated lesson.", { taskId: task.id, agentId: selected.tutor.id });
 
-    const verification = await askModel("Veritas", "You are Veritas, a skeptical educational evidence auditor. Examine the supplied source and generated lesson. Do not assume the source is true. Return JSON with: status ('passed' or 'needs_review'), checkedEvidenceCount (number), unsupportedClaims (array), issues (array of objects with claim, reason, severity), claimChecks (array of objects with claim, assessment ('supported_by_source'|'partially_supported'|'not_found_in_source'|'requires_external_verification'), evidenceQuote (an exact contiguous quotation copied from sourceText or empty string), and explanation), and recommendation (string). For each important factual claim in the lesson, assess whether the source supports it. Never invent or paraphrase evidenceQuote: it must be copied verbatim from sourceText. If evidence cannot be located, use an empty quote and not_found_in_source or requires_external_verification. Flag contradictions, implausible, absolute and time-sensitive claims. Passing does not mean independently fact-checked.", { topic, sourceText, research, lesson });
+    const lessonForAudit = {
+      title: lesson.title,
+      learningObjectives: lesson.learningObjectives,
+      sections: (lesson.sections || []).map(({ heading, explanation, keyPoints }) => ({ heading, explanation, keyPoints })),
+      keyTerms: lesson.keyTerms,
+      summary: lesson.summary,
+      practiceQuestions: (lesson.practiceQuestions || []).map(({ question, answer }) => ({ question, answer }))
+    };
+    const verification = await askModel("Veritas", "You are Veritas, a concise educational evidence auditor. Compare the lesson claims with the supplied source only. Return one JSON object with status ('passed' or 'needs_review'), checkedEvidenceCount (number), unsupportedClaims (array of strings), issues (array of objects with claim, reason, severity), claimChecks (array of at most 6 objects with claim, assessment ('supported_by_source'|'partially_supported'|'not_found_in_source'|'requires_external_verification'), evidenceQuote (short exact contiguous source quotation or empty string), explanation), and recommendation (string). Check only the six most important factual claims. Never invent quotations. If unsupported or uncertain, use needs_review. Keep every explanation to one short sentence and every array concise.", { topic, sourceText, lesson: lessonForAudit }, 1200);
     if (!["passed", "needs_review"].includes(verification.status) || !Array.isArray(verification.unsupportedClaims)) {
       throw new Error("Veritas response is missing required verification fields.");
     }
