@@ -83,6 +83,40 @@ app.post("/api/security/demo", (_req, res) => {
   res.json({ results: runSecurityDemo() });
 });
 
+app.post("/api/tasks/:id/review", (req, res) => {
+  const task = tasks.find((item) => item.id === req.params.id);
+  if (!task) return res.status(404).json({ error: "Task not found." });
+  if (!task.result?.verification) return res.status(409).json({ error: "Task has no completed verification report." });
+  if (!["awaiting_human_review", "revision_requested"].includes(task.status)) {
+    return res.status(409).json({ error: `Task cannot be reviewed from status: ${task.status}.` });
+  }
+  const action = String(req.body?.action || "");
+  const note = String(req.body?.note || "").trim().slice(0, 1000);
+  if (!["approve", "reject", "request_revision"].includes(action)) {
+    return res.status(400).json({ error: "Action must be approve, reject, or request_revision." });
+  }
+  if (action !== "approve" && !note) {
+    return res.status(400).json({ error: "A note is required when rejecting or requesting a revision." });
+  }
+  const statusByAction = { approve: "approved", reject: "rejected", request_revision: "revision_requested" };
+  const review = {
+    id: `review-${Date.now()}`,
+    action,
+    status: statusByAction[action],
+    note,
+    reviewer: "human-operator",
+    reviewedAt: new Date().toISOString(),
+    verificationStatusAtReview: task.result.verification.status
+  };
+  task.reviewHistory = [...(task.reviewHistory || []), review];
+  task.review = review;
+  task.status = review.status;
+  addEvent("human_review", `Human reviewer ${action.replace("_", " ")} task ${task.id}.`, {
+    taskId: task.id, reviewId: review.id, action, verificationStatus: review.verificationStatusAtReview, note
+  });
+  res.json({ task, review });
+});
+
 app.post("/api/tasks/run", async (req, res) => {
   const topic = String(req.body.topic || "").trim();
   const sourceText = String(req.body.sourceText || "").trim();
