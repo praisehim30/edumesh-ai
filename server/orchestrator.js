@@ -279,16 +279,13 @@ export async function runEducationTask({ topic, sourceText }) {
     task.handoffs.push({ id: `handoff-${task.handoffs.length + 1}`, fromAgentId: selected.veritas.id, toAgentId: "human-operator", artifact: "verification report", summary: `Veritas submitted its review with status: ${verification.status}.`, status: "awaiting_human_review", createdAt: new Date().toISOString() });
     addEvent("agent_handoff", "Veritas submitted its verification report for human review.", { taskId: task.id, agentId: selected.veritas.id, status: verification.status });
 
-    task.status = verification.status === "passed" ? "completed" : "needs_review";
+    task.status = "awaiting_human_review";
     task.result = { lesson, verification, research };
-    if (task.status === "completed") {
-      updateReputation(selected.scholar.id, 2, "Completed source analysis accepted by Veritas");
-      updateReputation(selected.tutor.id, 2, "Created lesson accepted by Veritas");
-      updateReputation(selected.veritas.id, 2, "Completed evidence review");
-    } else {
-      updateReputation(selected.veritas.id, 1, "Flagged lesson for human review");
-    }
-    addEvent("task", `AI task ${task.status}: ${topic}`, { taskId: task.id });
+    task.reviewHistory = [];
+    addEvent("task", `AI task awaiting human review: ${topic}`, {
+      taskId: task.id, verificationStatus: verification.status,
+      flaggedClaims: verification.issues?.length || 0
+    });
     return task;
   } catch (error) {
     task.status = "failed";
