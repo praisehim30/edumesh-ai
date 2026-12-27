@@ -24,7 +24,7 @@ async function askModel(role, instructions, input) {
     body: JSON.stringify({
       model,
       temperature: 0.2,
-      max_tokens: 1400,
+      max_tokens: 4000,
       response_format: { type: "json_object" },
       messages: [
         { role: "system", content: `${instructions}\nReturn only a valid JSON object. Do not invent sources or claim you verified facts externally.` },
@@ -67,8 +67,8 @@ export async function runEducationTask({ topic, sourceText }) {
     task.stages.push({ name: "research", agentId: selected.scholar.id, status: "completed", output: research });
     addEvent("agent_work", "Scholar completed AI source analysis.", { taskId: task.id, agentId: selected.scholar.id });
 
-    const lesson = await askModel("Tutor", "You are Tutor, an instructional designer. Use only the supplied research notes and source. Create a useful beginner-friendly mini lesson. Return JSON with title, learningObjectives (array), keyPoints (array), explanation (string), practiceQuestions (array of objects with question and answer), and evidenceNote (string). Do not add unsupported factual claims.", { topic, sourceText, research });
-    if (!Array.isArray(lesson.learningObjectives) || !Array.isArray(lesson.practiceQuestions)) throw new Error("Tutor response is missing required fields.");
+    const lesson = await askModel("Tutor", "You are Tutor, a university-level instructional designer. Create complete, well-organised beginner-friendly lecture notes using only the supplied source and Scholar research. Do not invent facts, citations, dates, statistics or references. If the source is too brief for a detailed explanation, clearly label any explanation that is general background and keep it conservative. Return JSON with: title (string), courseLevel (string), estimatedStudyTime (string), learningObjectives (array of 4-6 measurable objectives), introduction (string), sections (array of 4-7 objects with heading, explanation, keyPoints array, and example string), keyTerms (array of objects with term and definition), workedExamples (array of objects with title, steps array, and takeaway), summary (array of concise points), practiceQuestions (array of objects with question, answer, and explanation), studyTips (array), and evidenceNote (string describing source limitations). Make the notes coherent and sufficiently detailed to study from, not merely an outline.", { topic, sourceText, research });
+    if (!Array.isArray(lesson.learningObjectives) || !Array.isArray(lesson.practiceQuestions) || !Array.isArray(lesson.sections) || !lesson.introduction || !Array.isArray(lesson.keyTerms) || !Array.isArray(lesson.summary)) throw new Error("Tutor response is missing required lecture-note sections. Please retry.");
     lesson.agentId = selected.tutor.id;
     task.stages.push({ name: "lesson_design", agentId: selected.tutor.id, status: "completed", output: lesson });
     addEvent("agent_work", "Tutor created an AI-generated lesson.", { taskId: task.id, agentId: selected.tutor.id });
