@@ -14,33 +14,47 @@ function discoverAgent(capabilities) {
     .sort((a, b) => b.agent.reputation - a.agent.reputation)[0]?.agent;
 }
 
-async function askModel(role, instructions, input) {
+async function askModel(role, instructions, input, maxTokens = 1800) {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) throw new Error("AI is not configured. Add GROQ_API_KEY to your .env file and restart the server.");
   const model = process.env.GROQ_MODEL || "openai/gpt-oss-20b";
-  const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-    method: "POST",
-    headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model,
-      temperature: 0.2,
-      max_tokens: 4000,
-      response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: `${instructions}\nReturn only a valid JSON object. Do not invent sources or claim you verified facts externally.` },
-        { role: "user", content: JSON.stringify(input) }
-      ]
-    })
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
+  const payload = {
+    model,
+    temperature: 0.2,
+    max_tokens: maxTokens,
+    response_format: { type: "json_object" },
+    messages: [
+      { role: "system", content: `${instructions}\nReturn only a valid JSON object. Do not invent sources or claim you verified facts externally.` },
+      { role: "user", content: JSON.stringify(input) }
+    ]
+  };
+
+  // Retry one transient rate-limit response after Groq's suggested reset interval.
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const data = await response.json().catch(() => ({}));
+    if (response.ok) {
+      const content = data.choices?.[0]?.message?.content;
+      if (!content) throw new Error(`${role} returned an empty response.`);
+      try { return JSON.parse(content); }
+      catch { throw new Error(`${role} returned invalid JSON. Please retry.`); }
+    }
+
     const message = data.error?.message || `Groq request failed (${response.status}).`;
+    if (response.status === 429 && attempt === 0) {
+      const match = message.match(/try again in ([0-9.]+)s/i);
+      const retryAfter = Number(response.headers.get("retry-after"));
+      const waitSeconds = Math.min(30, Math.max(1, match ? Number(match[1]) : (Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : 5)));
+      await new Promise((resolve) => setTimeout(resolve, Math.ceil(waitSeconds * 1000)));
+      continue;
+    }
     throw new Error(message);
   }
-  const content = data.choices?.[0]?.message?.content;
-  if (!content) throw new Error(`${role} returned an empty response.`);
-  try { return JSON.parse(content); }
-  catch { throw new Error(`${role} returned invalid JSON. Please retry.`); }
+  throw new Error("Groq rate limit persisted after one automatic retry. Please wait briefly and try again.");
 }
 
 export async function runEducationTask({ topic, sourceText }) {
