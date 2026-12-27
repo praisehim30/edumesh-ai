@@ -15,6 +15,7 @@ const capabilityLabels = {
 
 export default function App() {
   const [agents, setAgents] = useState([]);
+  const [trustLeaderboard, setTrustLeaderboard] = useState([]);
   const [events, setEvents] = useState([]);
   const [health, setHealth] = useState("Checking");
   const [query, setQuery] = useState("lesson_design");
@@ -29,13 +30,13 @@ export default function App() {
 
   async function refresh() {
     try {
-      const [agentRes, eventRes, healthRes] = await Promise.all([
-        fetch("/api/agents"), fetch("/api/events"), fetch("/api/health")
+      const [agentRes, eventRes, healthRes, trustRes] = await Promise.all([
+        fetch("/api/agents"), fetch("/api/events"), fetch("/api/health"), fetch("/api/trust/leaderboard")
       ]);
       const [agentData, eventData, healthData] = await Promise.all([
         agentRes.json(), eventRes.json(), healthRes.json()
       ]);
-      setAgents(agentData.agents);
+      setAgents(agentData.agents);\n      setTrustLeaderboard(trustData.leaderboard || []);
       setEvents(eventData.events);
       setHealth(healthData.status === "ok" ? "Operational" : "Unavailable");
     } catch {
@@ -111,6 +112,21 @@ export default function App() {
             <button className="control-btn" onClick={() => control(agent, agent.status === "active" ? "pause" : "resume")}>{agent.status === "active" ? <Pause size={14}/> : <Play size={14}/>} {agent.status === "active" ? "Pause agent" : "Resume agent"}</button>
           </article>
         ))}
+      </section>
+
+      <section className="panel trust-panel">
+        <div className="eyebrow">TRUST AND REPUTATION ENGINE</div>
+        <h2>Agent trust leaderboard</h2>
+        <p>Reputation changes are recorded with reasons and retained across server restarts on this host. Review ratings alone do not automatically increase trust.</p>
+        <div className="match-list">
+          {trustLeaderboard.map((profile, index) => (
+            <div className="match" key={profile.agentId}>
+              <span><strong>{index + 1}. {profile.name}</strong><small>{profile.trustLevel} trust · {profile.reputationEvents} reputation events · {profile.positiveEvents} positive / {profile.negativeEvents} negative</small></span>
+              <b>{profile.reputation}/100</b>
+            </div>
+          ))}
+          {trustLeaderboard.length === 0 && <div className="empty">Trust profiles will appear when the API is available.</div>}
+        </div>
       </section>
 
       <section className="panel task-panel">
