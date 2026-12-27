@@ -1,7 +1,7 @@
 import "dotenv/config";
 import express from "express";
 import cors from "cors";
-import { agents, tasks, events, reviews, addEvent } from "./store.js";
+import { agents, tasks, events, reviews, addEvent, reputationHistory, getTrustProfile, getTrustLeaderboard } from "./store.js";
 import { runEducationTask } from "./orchestrator.js";
 import { issueIdentityChallenge, verifyIdentityProof, evaluateReview, runSecurityDemo } from "./security.js";
 import { recordReview } from "./store.js";
@@ -39,6 +39,16 @@ app.get("/api/agents/discover", (req, res) => {
 
 app.get("/api/events", (_req, res) => res.json({ events }));
 app.get("/api/reviews", (_req, res) => res.json({ reviews }));
+
+app.get("/api/trust/leaderboard", (_req, res) => {
+  res.json({ leaderboard: getTrustLeaderboard(), historyCount: reputationHistory.length });
+});
+
+app.get("/api/agents/:id/trust", (req, res) => {
+  const profile = getTrustProfile(req.params.id);
+  if (!profile) return res.status(404).json({ error: "Agent not found." });
+  res.json({ profile });
+});
 app.get("/api/tasks", (_req, res) => res.json({ tasks }));
 
 app.post("/api/agents/:id/challenge", (req, res) => {
