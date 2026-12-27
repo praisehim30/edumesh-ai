@@ -6,12 +6,72 @@ const requiredCapabilities = {
   veritas: ["claim_verification", "evidence_check"]
 };
 
-function discoverAgent(capabilities) {
+function rankAgentsForRole(role, capabilities) {
   return agents
     .filter((agent) => agent.status === "active")
-    .map((agent) => ({ agent, matched: capabilities.filter((capability) => agent.capabilities.includes(capability)) }))
-    .filter((item) => item.matched.length === capabilities.length)
-    .sort((a, b) => b.agent.reputation - a.agent.reputation)[0]?.agent;
+    .map((agent) => {
+      const matched = capabilities.filter((capability) => agent.capabilities.includes(capability));
+      const missing = capabilities.filter((capability) => !agent.capabilities.includes(capability));
+      const capabilityScore = capabilities.length ? matched.length / capabilities.length : 0;
+      const reputationScore = Math.max(0, Math.min(100, Number(agent.reputation) || 0)) / 100;
+      const score = Math.round((capabilityScore * 80 + reputationScore * 20) * 10) / 10;
+      return {
+        agent,
+        role,
+        matchedCapabilities: matched,
+        missingCapabilities: missing,
+        capabilityScore: Math.round(capabilityScore * 100),
+        reputationScore: Math.round(reputationScore * 100),
+        score,
+        eligible: matched.length === capabilities.length
+      };
+    })
+    .filter((item) => item.eligible)
+    .sort((a, b) => b.score - a.score || a.agent.id.localeCompare(b.agent.id));
+}
+
+function discoverAgent(role, capabilities) {
+  const ranked = rankAgentsForRole(role, capabilities);
+  const selected = ranked[0];
+  if (!selected) return null;
+  return {
+    ...selected.agent,
+    discovery: {
+      role,
+      score: selected.score,
+      capabilityScore: selected.capabilityScore,
+      reputationScore: selected.reputationScore,
+      matchedCapabilities: selected.matchedCapabilities,
+      reason: `Selected for ${role}: all ${selected.matchedCapabilities.length} required capabilities matched; reputation ${selected.agent.reputation}/100.`
+    }
+  };
+}
+
+export function previewTeamSelection() {
+  return Object.entries(requiredCapabilities).map(([role, capabilities]) => {
+    const ranked = rankAgentsForRole(role, capabilities);
+    const chosen = ranked[0];
+    return {
+      role,
+      requiredCapabilities: capabilities,
+      selectedAgent: chosen ? {
+        id: chosen.agent.id,
+        name: chosen.agent.name,
+        reputation: chosen.agent.reputation,
+        score: chosen.score,
+        matchedCapabilities: chosen.matchedCapabilities,
+        reason: `All required capabilities matched. Capability fit: ${chosen.capabilityScore}%; reputation: ${chosen.agent.reputation}/100.`
+      } : null,
+      candidatesConsidered: agents.filter((agent) => agent.status === "active").length,
+      eligibleCandidates: ranked.length,
+      alternatives: ranked.slice(1, 4).map((item) => ({
+        id: item.agent.id,
+        name: item.agent.name,
+        score: item.score,
+        reputation: item.agent.reputation
+      }))
+    };
+  });
 }
 
 async function askModel(role, instructions, input, maxTokens = 1800) {
@@ -70,9 +130,9 @@ async function askModel(role, instructions, input, maxTokens = 1800) {
 
 export async function runEducationTask({ topic, sourceText }) {
   const selected = {
-    scholar: discoverAgent(requiredCapabilities.scholar),
-    tutor: discoverAgent(requiredCapabilities.tutor),
-    veritas: discoverAgent(requiredCapabilities.veritas)
+    scholar: discoverAgent("scholar", requiredCapabilities.scholar),
+    tutor: discoverAgent("tutor", requiredCapabilities.tutor),
+    veritas: discoverAgent("veritas", requiredCapabilities.veritas)
   };
   const missing = Object.entries(selected).filter(([, agent]) => !agent).map(([role]) => role);
   if (missing.length) throw new Error(`No active agent available for: ${missing.join(", ")}`);
@@ -80,7 +140,7 @@ export async function runEducationTask({ topic, sourceText }) {
   const task = {
     id: `task-${Date.now()}`, topic, status: "in_progress", mode: "groq-ai",
     model: process.env.GROQ_MODEL || "openai/gpt-oss-20b",
-    assignedAgents: Object.fromEntries(Object.entries(selected).map(([role, agent]) => [role, agent.id])),
+    assignedAgents: Object.fromEntries(Object.entries(selected).map(([role, agent]) => [role, agent.id])),\n    discovery: Object.fromEntries(Object.entries(selected).map(([role, agent]) => [role, agent.discovery])),
     createdAt: new Date().toISOString(), stages: []
   };
   tasks.unshift(task);
