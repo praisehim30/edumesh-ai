@@ -85,12 +85,41 @@ export async function runEducationTask({ topic, sourceText }) {
     if (/all machine learning models are 100% accurate|all (?:ml )?models are 100% accurate|100% accurate/i.test(combinedText)) {
       deterministicFlags.push({ claim: "All machine learning models are 100% accurate.", reason: "This is an absolute accuracy claim; model performance varies and requires empirical evidence.", severity: "high" });
     }
-    verification.issues = [...(Array.isArray(verification.issues) ? verification.issues : []), ...deterministicFlags];
-    verification.unsupportedClaims = [...verification.unsupportedClaims, ...deterministicFlags.map((item) => item.claim)];
-    if (deterministicFlags.length) verification.status = "needs_review";
+    // Merge AI and programmatic findings by normalized claim so the same issue appears once.
+    const mergedFindings = new Map();
+    for (const item of (Array.isArray(verification.issues) ? verification.issues : [])) {
+      const finding = typeof item === "string" ? { claim: item, reason: "Flagged by AI review.", severity: "medium" } : item;
+      const key = String(finding.claim || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      if (!key) continue;
+      const existing = mergedFindings.get(key);
+      if (existing) {
+        existing.detectionSources = [...new Set([...existing.detectionSources, "AI review"])];
+        if (finding.reason && !existing.reason.includes(finding.reason)) existing.reason = existing.reason + " " + finding.reason;
+      } else {
+        mergedFindings.set(key, { ...finding, detectionSources: ["AI review"] });
+      }
+    }
+    for (const finding of deterministicFlags) {
+      const key = String(finding.claim).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      const existing = mergedFindings.get(key);
+      if (existing) {
+        existing.detectionSources = [...new Set([...existing.detectionSources, "Programmatic safeguard"])];
+        if (finding.reason && !existing.reason.includes(finding.reason)) existing.reason = existing.reason + " " + finding.reason;
+      } else {
+        mergedFindings.set(key, { ...finding, detectionSources: ["Programmatic safeguard"] });
+      }
+    }
+    verification.issues = [...mergedFindings.values()];
+    verification.unsupportedClaims = verification.issues.map((item) => item.claim);
+    if (deterministicFlags.length || verification.issues.length) verification.status = "needs_review";
     verification.agentId = selected.veritas.id;
+    verification.counts = {
+      aiReportedEvidencePoints: Number.isFinite(verification.checkedEvidenceCount) ? verification.checkedEvidenceCount : null,
+      uniqueClaimsFlagged: verification.issues.length,
+      programmaticSafeguardsTriggered: deterministicFlags.length
+    };
     verification.programmaticChecks = { flagsRaised: deterministicFlags.length, flags: deterministicFlags, note: "These are targeted demo safeguards for known test assertions, not a general-purpose fact checker." };
-    verification.limitations = ["AI review and targeted programmatic checks do not replace independent verification against authoritative sources."];
+    verification.limitations = ["AI-reported evidence-point counts are model estimates, not independently measured source citations.", "AI review and targeted programmatic checks do not replace independent verification against authoritative sources."];
     task.stages.push({ name: "verification", agentId: selected.veritas.id, status: verification.status, output: verification });
     addEvent("agent_work", `Veritas completed AI review: ${verification.status}.`, { taskId: task.id, agentId: selected.veritas.id, issues: verification.issues || [] });
 
