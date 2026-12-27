@@ -33,10 +33,11 @@ export default function App() {
       const [agentRes, eventRes, healthRes, trustRes] = await Promise.all([
         fetch("/api/agents"), fetch("/api/events"), fetch("/api/health"), fetch("/api/trust/leaderboard")
       ]);
-      const [agentData, eventData, healthData] = await Promise.all([
-        agentRes.json(), eventRes.json(), healthRes.json()
+      const [agentData, eventData, healthData, trustData] = await Promise.all([
+        agentRes.json(), eventRes.json(), healthRes.json(), trustRes.json()
       ]);
-      setAgents(agentData.agents);\n      setTrustLeaderboard(trustData.leaderboard || []);
+      setAgents(agentData.agents);
+      setTrustLeaderboard(trustData.leaderboard || []);
       setEvents(eventData.events);
       setHealth(healthData.status === "ok" ? "Operational" : "Unavailable");
     } catch {
