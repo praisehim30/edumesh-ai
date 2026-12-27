@@ -12,7 +12,7 @@ app.use(cors());
 app.use(express.json({ limit: "1mb" }));
 
 app.get("/api/health", (_req, res) => {
-  res.json({ status: "ok", name: "EduMesh AI API", mode: "deterministic-demo" });
+  res.json({ status: "ok", name: "EduMesh AI API", mode: process.env.GROQ_API_KEY ? "groq-ai" : "not-configured", model: process.env.GROQ_MODEL || "openai/gpt-oss-20b" });
 });
 
 app.get("/api/agents", (_req, res) => {
