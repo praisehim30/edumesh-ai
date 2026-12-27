@@ -145,6 +145,24 @@ export default function App() {
             </div>
             <p>Agents: {Object.values(taskResult.assignedAgents).join(" · ")}</p>
 
+            {taskResult.discovery && (
+              <>
+                <h4>Why these agents were selected</h4>
+                <div className="match-list">
+                  {Object.entries(taskResult.discovery).map(([role, item]) => (
+                    <div className="match" key={role}>
+                      <span>
+                        <strong>{role.charAt(0).toUpperCase() + role.slice(1)} · {item.name}</strong>
+                        <small>{item.reason}</small>
+                        <small>Matched: {(item.matchedCapabilities || []).map((cap) => capabilityLabels[cap] || cap).join(", ")}</small>
+                      </span>
+                      <b>{item.score}/100</b>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+
             <h4>Learning objectives</h4>
             <ul>
               {(taskResult.result.lesson.learningObjectives || []).map((item, index) => (
