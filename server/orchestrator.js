@@ -77,7 +77,7 @@ export async function runEducationTask({ topic, sourceText }) {
     if (!["passed", "needs_review"].includes(verification.status) || !Array.isArray(verification.unsupportedClaims)) {
       throw new Error("Veritas response is missing required verification fields.");
     }
-    const combinedText = [sourceText, lesson.explanation || "", ...(lesson.keyPoints || []), ...(lesson.learningObjectives || [])].join(" ").toLowerCase();
+    const combinedText = `${sourceText} ${JSON.stringify(lesson)}`.toLowerCase();
     const deterministicFlags = [];
     if (/machine learning (?:was )?invented in 2025|invented in 2025.{0,40}machine learning/i.test(combinedText)) {
       deterministicFlags.push({ claim: "Machine learning was invented in 2025.", reason: "This is a historically suspect date claim and requires authoritative historical evidence.", severity: "high" });
