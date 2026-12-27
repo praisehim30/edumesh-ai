@@ -24,6 +24,8 @@ export default function App() {
   const [sourceText, setSourceText] = useState("Supervised learning is a type of machine learning where a model learns from labelled examples. Each training example contains input data and a known target output. Classification predicts categories, while regression predicts continuous numerical values.");
   const [taskResult, setTaskResult] = useState(null);
   const [taskError, setTaskError] = useState("");
+  const [securityResults, setSecurityResults] = useState([]);
+  const [securityBusy, setSecurityBusy] = useState(false);
 
   async function refresh() {
     try {
@@ -54,7 +56,7 @@ export default function App() {
     }
   }
 
-  async function runTask() {
+  async function runSecurityDemo() {\n    setSecurityBusy(true);\n    try { const response = await fetch("/api/security/demo", { method: "POST" }); const data = await response.json(); setSecurityResults(data.results || []); await refresh(); }\n    finally { setSecurityBusy(false); }\n  }\n\n  async function runTask() {
     setBusy(true); setTaskError(""); setTaskResult(null);
     try {
       const response = await fetch("/api/tasks/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ topic, sourceText }) });
@@ -107,6 +109,13 @@ export default function App() {
         <button className="primary-btn" onClick={runTask} disabled={busy || !topic.trim()}>{busy ? "Agents collaborating..." : "Run three-agent task"}</button>
         {taskError && <p className="error">{taskError}</p>}
         {taskResult && <div className="task-result"><div className="result-heading"><strong>{taskResult.result.lesson.title}</strong><span className={taskResult.status}>{taskResult.status.replace("_"," ")}</span></div><p>Agents: {Object.values(taskResult.assignedAgents).join(" · ")}</p><h4>Learning objectives</h4><ul>{taskResult.result.lesson.learningObjectives.map((item) => <li key={item}>{item}</li>)}</ul><h4>Verification</h4><p>{taskResult.result.verification.status} — {taskResult.result.verification.checkedEvidenceCount} evidence points checked.</p><small>{taskResult.result.verification.limitations.join(" ")}</small></div>}
+      </section>
+
+      <section className="panel security-panel">
+        <div className="eyebrow">RED-TEAM VALIDATION</div><h2>Security attack simulations</h2>
+        <p>Run reproducible demonstrations against the three challenge threats. These are controlled local tests using synthetic demo data.</p>
+        <button className="primary-btn" onClick={runSecurityDemo} disabled={securityBusy}><ShieldCheck size={16}/>{securityBusy ? "Running tests..." : "Run security demonstrations"}</button>
+        {securityResults.length > 0 && <div className="security-results">{securityResults.map((item) => <div className="security-result" key={item.attack}><span className={item.passed ? "test-pass" : "test-fail"}>{item.passed ? "DEFENDED" : "CHECK"}</span><div><strong>{item.attack}</strong><small>{item.outcome}</small><small>{item.detail}</small></div></div>)}</div>}
       </section>
 
       <section className="two-col">
