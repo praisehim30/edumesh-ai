@@ -128,7 +128,7 @@ async function askModel(role, instructions, input, maxTokens = 1800) {
   throw new Error(`Groq could not complete the ${role} request. Please retry.`);
 }
 
-export async function runEducationTask({ topic, sourceText }) {
+export async function runEducationTask({ topic, sourceText, revisionFeedback = "", previousLesson = null, parentTaskId = null }) {
   const selected = {
     scholar: discoverAgent("scholar", requiredCapabilities.scholar),
     tutor: discoverAgent("tutor", requiredCapabilities.tutor),
@@ -138,11 +138,11 @@ export async function runEducationTask({ topic, sourceText }) {
   if (missing.length) throw new Error(`No active agent available for: ${missing.join(", ")}`);
 
   const task = {
-    id: `task-${Date.now()}`, topic, status: "in_progress", mode: "groq-ai",
+    id: `task-${Date.now()}`, topic, sourceText, status: "in_progress", mode: "groq-ai",
     model: process.env.GROQ_MODEL || "openai/gpt-oss-20b",
     assignedAgents: Object.fromEntries(Object.entries(selected).map(([role, agent]) => [role, agent.id])),
     discovery: Object.fromEntries(Object.entries(selected).map(([role, agent]) => [role, agent.discovery])),
-    createdAt: new Date().toISOString(), stages: [], handoffs: []
+    createdAt: new Date().toISOString(), stages: [], handoffs: [], revisionFeedback, parentTaskId
   };
   const recordHandoff = (fromRole, toRole, artifact, summary) => {
     const handoff = {
@@ -185,7 +185,7 @@ export async function runEducationTask({ topic, sourceText }) {
     addEvent("agent_work", "Scholar completed AI source analysis.", { taskId: task.id, agentId: selected.scholar.id });
     recordHandoff("scholar", "tutor", "research summary and key terms", "Scholar passed source-grounded findings to Tutor for lesson development.");
 
-    const lesson = await askModel("Tutor", "You are Tutor, a university-level instructional designer. Create well-organised beginner-friendly lecture notes grounded strictly in the supplied source and Scholar research. Do not introduce new factual claims, examples presented as real events, citations, dates, statistics or references that are absent from the supplied material. If the source does not support enough content for 4-7 sections, create fewer sections rather than padding the lesson. You may create clearly labelled hypothetical teaching examples, but do not present their details as factual evidence. The evidenceNote must accurately disclose any limitations and must never claim that all content came solely from the source if you added general background. Do not prefix section headings or worked-example steps with numbering; the interface numbers them. Return JSON with: title (string), courseLevel (string), estimatedStudyTime (string), learningObjectives (array of 4-6 measurable objectives), introduction (string), sections (array of 4-7 objects with heading, explanation, keyPoints array, and example string), keyTerms (array of objects with term and definition), workedExamples (array of objects with title, steps array, and takeaway), summary (array of concise points), practiceQuestions (array of objects with question, answer, and explanation), studyTips (array), and evidenceNote (string describing source limitations). Make the notes coherent and sufficiently detailed to study from, not merely an outline.", { topic, sourceText, research });
+    const lesson = await askModel("Tutor", "You are Tutor, a university-level instructional designer. Create well-organised beginner-friendly lecture notes grounded strictly in the supplied source and Scholar research. Do not introduce new factual claims, examples presented as real events, citations, dates, statistics or references that are absent from the supplied material. If the source does not support enough content for 4-7 sections, create fewer sections rather than padding the lesson. You may create clearly labelled hypothetical teaching examples, but do not present their details as factual evidence. The evidenceNote must accurately disclose any limitations and must never claim that all content came solely from the source if you added general background. When revisionFeedback is provided, treat it as mandatory reviewer instructions. Correct the previous lesson rather than merely repeating it; preserve sound content and explicitly distinguish source-supported statements from additional explanations. Do not invent external references; if no external source text is supplied, label claims requiring external support and avoid presenting them as verified. Previous lesson: ${JSON.stringify(previousLesson || {})}. Reviewer feedback: ${revisionFeedback}. Do not prefix section headings or worked-example steps with numbering; the interface numbers them. Return JSON with: title (string), courseLevel (string), estimatedStudyTime (string), learningObjectives (array of 4-6 measurable objectives), introduction (string), sections (array of 4-7 objects with heading, explanation, keyPoints array, and example string), keyTerms (array of objects with term and definition), workedExamples (array of objects with title, steps array, and takeaway), summary (array of concise points), practiceQuestions (array of objects with question, answer, and explanation), studyTips (array), and evidenceNote (string describing source limitations). Make the notes coherent and sufficiently detailed to study from, not merely an outline.", { topic, sourceText, research, revisionFeedback, previousLesson });
     if (!Array.isArray(lesson.learningObjectives) || !Array.isArray(lesson.practiceQuestions) || !Array.isArray(lesson.sections) || !lesson.introduction || !Array.isArray(lesson.keyTerms) || !Array.isArray(lesson.summary)) throw new Error("Tutor response is missing required lecture-note sections. Please retry.");
     lesson.agentId = selected.tutor.id;
     task.stages.push({ name: "lesson_design", agentId: selected.tutor.id, status: "completed", output: lesson });
