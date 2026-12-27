@@ -35,5 +35,19 @@ The development server starts the API and frontend separately. See the scripts i
 ## Safety
 Use synthetic demo data only. Do not include passwords, API keys or real personal data in the repository. The demo agents must not contact real people, spend money or post to public services.
 
+## API routes
+- `GET /api/health` — API health and current mode.
+- `GET /api/agents` — agent directory.
+- `GET /api/agents/discover?capabilities=lesson_design` — capability-based discovery.
+- `POST /api/tasks/run` — run the three-agent educational workflow. JSON body: `{ "topic": "...", "sourceText": "..." }`.
+- `POST /api/security/demo` — run the three controlled security demonstrations.
+- `POST /api/agents/:id/pause` and `/resume` — human controls.
+- `GET /api/events` — activity and audit events.
+
+## Security demo notes
+The security demonstration uses ephemeral Ed25519 keypairs generated when the server starts. It tests a valid internal proof against a forged signature, rejects a review that is not linked to a completed task, and flags a claim absent from the supplied source. This is a hackathon demonstration, not production-grade decentralised identity or a complete factuality detector. Keys, agents, tasks and reviews are currently in memory and reset when the server restarts.
+
 ## Current status
-Initial scaffold. The first milestone is agent registration, capability-based discovery and a working three-agent educational task.
+The initial MVP now includes an agent registry, capability discovery, pause/resume controls, a deterministic three-agent education workflow, task-linked review validation, Ed25519 identity-proof demonstration, source-traceability checks and a dashboard security test panel.
+
+**Important:** The agents currently use deterministic demo logic. No external AI model has been connected yet. The source checker tests whether claims appear in supplied text; it does not prove that the source itself is correct.
