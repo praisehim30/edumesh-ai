@@ -104,6 +104,20 @@ export default function App() {
     finally { setReviewBusy(false); }
   }
 
+  async function runRevision() {
+    if (!taskResult?.id) return;
+    setReviewBusy(true); setTaskError("");
+    try {
+      const response = await fetch(`/api/tasks/${taskResult.id}/revise`, { method: "POST" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Revision could not be started.");
+      setTaskResult(data.revisedTask);
+      setReviewNote("");
+      await refresh();
+    } catch (error) { setTaskError(error.message); }
+    finally { setReviewBusy(false); }
+  }
+
   async function control(agent, action) {
     await fetch(`/api/agents/${agent.id}/${action}`, { method: "POST" });
     await refresh();
@@ -371,6 +385,14 @@ export default function App() {
                 </>
               ) : (
                 <p>This task has a recorded human decision. Its history remains attached to the task.</p>
+              )}
+              {taskResult.status === "revision_requested" && (
+                <button className="primary-btn" onClick={runRevision} disabled={reviewBusy}>
+                  {reviewBusy ? "Sending feedback to agents..." : "Send feedback to agents and revise"}
+                </button>
+              )}
+              {taskResult.parentTaskId && (
+                <p className="review-status">Revision of task: {taskResult.parentTaskId}</p>
               )}
               {taskResult.reviewHistory?.length > 0 && (
                 <div className="review-history">
