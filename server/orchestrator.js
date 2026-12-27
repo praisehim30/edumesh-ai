@@ -62,8 +62,22 @@ export async function runEducationTask({ topic, sourceText }) {
   addEvent("task", `AI task created: ${topic}`, { taskId: task.id, mode: task.mode });
 
   try {
-    const research = await askModel("Scholar", "You are Scholar, an educational research agent. Extract the important ideas only from the supplied source. Distinguish source-supported information from gaps. Return JSON with summary (array of concise points), keyTerms (array), and limitations (array).", { topic, sourceText });
-    if (!Array.isArray(research.summary) || !Array.isArray(research.keyTerms)) throw new Error("Scholar response is missing required fields.");
+    const research = await askModel("Scholar", "You are Scholar, an educational source-analysis agent. Analyse the supplied source only. Return exactly one JSON object with these three fields: summary (an array of concise strings; use an empty array if the source contains no usable information), keyTerms (an array of objects, each with term and definition; use an empty array if none are present), and limitations (an array of strings; use an empty array if none). Do not rename these fields. Do not return Markdown or prose outside the JSON object.", { topic, sourceText });
+    // Normalize common model variations while keeping the required schema predictable.
+    if (!Array.isArray(research.summary)) {
+      if (Array.isArray(research.keyPoints)) research.summary = research.keyPoints;
+      else if (typeof research.summary === "string" && research.summary.trim()) research.summary = [research.summary];
+      else if (typeof research.overview === "string" && research.overview.trim()) research.summary = [research.overview];
+    }
+    if (!Array.isArray(research.keyTerms)) {
+      if (Array.isArray(research.concepts)) research.keyTerms = research.concepts;
+      else research.keyTerms = [];
+    }
+    if (!Array.isArray(research.limitations)) research.limitations = [];
+    if (!Array.isArray(research.summary) || !research.summary.length) {
+      throw new Error("Scholar returned no usable summary. Please provide source material with substantive information and retry.");
+    }
+    research.keyTerms = research.keyTerms.map((item) => typeof item === "string" ? { term: item, definition: "Definition not provided in the source." } : item).filter((item) => item && typeof item.term === "string");
     task.stages.push({ name: "research", agentId: selected.scholar.id, status: "completed", output: research });
     addEvent("agent_work", "Scholar completed AI source analysis.", { taskId: task.id, agentId: selected.scholar.id });
 
