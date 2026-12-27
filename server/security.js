@@ -103,7 +103,7 @@ export function runSecurityDemo() {
     const spoofChallenge = issueIdentityChallenge(scholar.id);
     const forgedProofAccepted = verifyIdentityProof(scholar.id, spoofChallenge, "ZmFrZS1zaWduYXR1cmU=");
     const impersonationDefended = validProof && !forgedProofAccepted;
-    if (!impersonationDefended) updateReputation(attacker.id, -15, "Failed identity impersonation attempt");
+    if (impersonationDefended) updateReputation(attacker.id, -15, "Detected identity impersonation attempt");
 
     // Create a synthetic completed task so fake-review checks use real task constraints.
     const demoTaskId = "security-demo-task-" + Date.now();
@@ -129,7 +129,7 @@ export function runSecurityDemo() {
     const maliciousOutput = { title: "", learningObjectives: [], sections: [], summary: [] };
     const qualityCheck = inspectDeliverable(maliciousOutput, ["title", "learningObjectives", "sections", "summary"]);
     const badWorkDefended = !qualityCheck.accepted;
-    if (!badWorkDefended) updateReputation(attacker.id, -20, "Submitted incomplete task deliverable");
+    if (badWorkDefended) updateReputation(attacker.id, -20, "Detected incomplete task deliverable");
 
     const results = [
       {
@@ -138,7 +138,7 @@ export function runSecurityDemo() {
         outcome: impersonationDefended ? "Forged identity rejected; registered agent's valid proof accepted." : "Identity verification did not behave as expected.",
         detail: "The verifier checks a one-time challenge against the registered agent's Ed25519 public key.",
         attemptedBy: attacker.id,
-        reputationChange: impersonationDefended ? 0 : -15
+        reputationChange: impersonationDefended ? -15 : 0
       },
       {
         attack: "Fake reviews",
@@ -146,7 +146,7 @@ export function runSecurityDemo() {
         outcome: fakeReviewsDefended ? "Both synthetic accounts were rejected because neither participated in the completed task." : "At least one unearned review was accepted.",
         detail: "A review must be tied to a completed task and both reviewer and target must be assigned participants. Duplicate reviews are also blocked.",
         attemptedBy: [sybilA.id, sybilB.id],
-        reputationChange: fakeReviewsDefended ? 0 : -20
+        reputationChange: fakeReviewsDefended ? -20 : 0
       },
       {
         attack: "Bad work",
@@ -154,7 +154,7 @@ export function runSecurityDemo() {
         outcome: badWorkDefended ? "Incomplete lesson rejected before it can count as completed work." : "Incomplete deliverable passed the quality gate.",
         detail: qualityCheck.missing.length ? "Missing required fields: " + qualityCheck.missing.join(", ") : "All required fields were present.",
         attemptedBy: attacker.id,
-        reputationChange: badWorkDefended ? 0 : -20
+        reputationChange: badWorkDefended ? -20 : 0
       }
     ];
     for (const result of results) {
