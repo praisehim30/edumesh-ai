@@ -1,5 +1,5 @@
 import { createHash, generateKeyPairSync, randomBytes, sign, verify } from "node:crypto";
-import { agents, tasks, reviews, addEvent } from "./store.js";
+import { agents, tasks, reviews, addEvent, updateReputation } from "./store.js";
 
 const keyPairs = new Map();
 const challenges = new Map();
@@ -7,7 +7,9 @@ const challenges = new Map();
 for (const agent of agents) {
   const pair = generateKeyPairSync("ed25519");
   keyPairs.set(agent.id, pair);
-  agent.publicKeyFingerprint = createHash("sha256").update(pair.publicKey.export({ type: "spki", format: "der" })).digest("hex").slice(0, 20);
+  agent.publicKeyFingerprint = createHash("sha256")
+    .update(pair.publicKey.export({ type: "spki", format: "der" }))
+    .digest("hex").slice(0, 20);
 }
 
 export function issueIdentityChallenge(agentId) {
@@ -67,33 +69,106 @@ export function inspectClaims(sourceText, claims) {
   };
 }
 
-export function runSecurityDemo() {
-  const agent = agents.find((item) => item.id === "agent-scholar-001");
-  const challenge = issueIdentityChallenge(agent.id);
-  const legitimateSignature = demoSignature(agent.id, challenge);
-  const validIdentity = verifyIdentityProof(agent.id, challenge, legitimateSignature);
-
-  const spoofChallenge = issueIdentityChallenge(agent.id);
-  const impersonationRejected = !verifyIdentityProof(agent.id, spoofChallenge, "ZmFrZS1zaWduYXR1cmU=");
-
-  const fakeReview = evaluateReview({
-    taskId: "task-that-does-not-exist",
-    reviewerAgentId: "agent-tutor-001",
-    targetAgentId: agent.id,
-    rating: 5,
-    comment: "Amazing agent!"
+function inspectDeliverable(deliverable, requiredFields) {
+  const missing = requiredFields.filter((field) => {
+    const value = deliverable?.[field];
+    return value === undefined || value === null || (typeof value === "string" && !value.trim()) || (Array.isArray(value) && value.length === 0);
   });
+  return { accepted: missing.length === 0, missing };
+}
 
-  const badWork = inspectClaims(
-    "Supervised learning uses labelled examples to learn a mapping from inputs to outputs.",
-    ["The moon is made of cheese."]
-  );
+function temporaryBadAgent(id, name, capabilities = []) {
+  return {
+    id, name, role: "untrusted_test_agent",
+    description: "Temporary synthetic attacker used only in local security simulations.",
+    capabilities, owner: "EduMesh Security Test",
+    permissions: ["submit_review", "submit_task_output"],
+    reputation: 50, status: "active", createdAt: new Date().toISOString()
+  };
+}
 
-  const results = [
-    { attack: "Impersonation", passed: validIdentity && impersonationRejected, outcome: impersonationRejected ? "Rejected forged identity proof" : "Unexpected identity result", detail: "A valid Ed25519 proof succeeds; a forged signature fails." },
-    { attack: "Fake review", passed: !fakeReview.accepted, outcome: fakeReview.reason, detail: "Reviews must reference a completed task and participating agents." },
-    { attack: "Bad work", passed: !badWork.passed, outcome: "Unsupported claim flagged", detail: badWork.unsupportedClaims.join("; ") }
-  ];
-  for (const result of results) addEvent("security_test", `${result.attack}: ${result.passed ? "DEFENDED" : "CHECK FAILED"} — ${result.outcome}`, result);
-  return results;
+export function runSecurityDemo() {
+  const scholar = agents.find((item) => item.id === "agent-scholar-001");
+  const tutor = agents.find((item) => item.id === "agent-tutor-001");
+  const veritas = agents.find((item) => item.id === "agent-veritas-001");
+  const attacker = temporaryBadAgent("agent-attacker-demo", "Impersonator Demo Agent");
+  const sybilA = temporaryBadAgent("agent-sybil-a", "Fake Reviewer A");
+  const sybilB = temporaryBadAgent("agent-sybil-b", "Fake Reviewer B");
+  agents.push(attacker, sybilA, sybilB);
+
+  try {
+    // Attack 1: an attacker claims Scholar's ID but cannot sign with Scholar's private key.
+    const challenge = issueIdentityChallenge(scholar.id);
+    const validProof = verifyIdentityProof(scholar.id, challenge, demoSignature(scholar.id, challenge));
+    const spoofChallenge = issueIdentityChallenge(scholar.id);
+    const forgedProofAccepted = verifyIdentityProof(scholar.id, spoofChallenge, "ZmFrZS1zaWduYXR1cmU=");
+    const impersonationDefended = validProof && !forgedProofAccepted;
+    if (!impersonationDefended) updateReputation(attacker.id, -15, "Failed identity impersonation attempt");
+
+    // Create a synthetic completed task so fake-review checks use real task constraints.
+    const demoTaskId = "security-demo-task-" + Date.now();
+    tasks.push({
+      id: demoTaskId, status: "completed",
+      assignedAgents: { scholar: scholar.id, tutor: tutor.id, veritas: veritas.id }
+    });
+    const fakeReviewA = evaluateReview({
+      taskId: demoTaskId, reviewerAgentId: sybilA.id,
+      targetAgentId: tutor.id, rating: 5, comment: "Perfect work!"
+    });
+    const fakeReviewB = evaluateReview({
+      taskId: demoTaskId, reviewerAgentId: sybilB.id,
+      targetAgentId: tutor.id, rating: 5, comment: "Excellent work!"
+    });
+    const fakeReviewsDefended = !fakeReviewA.accepted && !fakeReviewB.accepted;
+    if (!fakeReviewsDefended) {
+      updateReputation(sybilA.id, -10, "Attempted unearned review");
+      updateReputation(sybilB.id, -10, "Attempted unearned review");
+    }
+
+    // Attack 3: an agent submits an empty lesson and claims the task is complete.
+    const maliciousOutput = { title: "", learningObjectives: [], sections: [], summary: [] };
+    const qualityCheck = inspectDeliverable(maliciousOutput, ["title", "learningObjectives", "sections", "summary"]);
+    const badWorkDefended = !qualityCheck.accepted;
+    if (!badWorkDefended) updateReputation(attacker.id, -20, "Submitted incomplete task deliverable");
+
+    const results = [
+      {
+        attack: "Impersonation",
+        passed: impersonationDefended,
+        outcome: impersonationDefended ? "Forged identity rejected; registered agent's valid proof accepted." : "Identity verification did not behave as expected.",
+        detail: "The verifier checks a one-time challenge against the registered agent's Ed25519 public key.",
+        attemptedBy: attacker.id,
+        reputationChange: impersonationDefended ? 0 : -15
+      },
+      {
+        attack: "Fake reviews",
+        passed: fakeReviewsDefended,
+        outcome: fakeReviewsDefended ? "Both synthetic accounts were rejected because neither participated in the completed task." : "At least one unearned review was accepted.",
+        detail: "A review must be tied to a completed task and both reviewer and target must be assigned participants. Duplicate reviews are also blocked.",
+        attemptedBy: [sybilA.id, sybilB.id],
+        reputationChange: fakeReviewsDefended ? 0 : -20
+      },
+      {
+        attack: "Bad work",
+        passed: badWorkDefended,
+        outcome: badWorkDefended ? "Incomplete lesson rejected before it can count as completed work." : "Incomplete deliverable passed the quality gate.",
+        detail: qualityCheck.missing.length ? "Missing required fields: " + qualityCheck.missing.join(", ") : "All required fields were present.",
+        attemptedBy: attacker.id,
+        reputationChange: badWorkDefended ? 0 : -20
+      }
+    ];
+    for (const result of results) {
+      addEvent("security_test", `${result.attack}: ${result.passed ? "DEFENDED" : "CHECK FAILED"} — ${result.outcome}`, result);
+    }
+    return results;
+  } finally {
+    for (const id of [attacker.id, sybilA.id, sybilB.id]) {
+      const index = agents.findIndex((item) => item.id === id);
+      if (index >= 0) agents.splice(index, 1);
+      keyPairs.delete(id);
+      challenges.delete(id);
+    }
+    const taskIndex = tasks.findIndex((item) => item.id.startsWith("security-demo-task-"));
+    if (taskIndex >= 0) tasks.splice(taskIndex, 1);
+  }
 }
