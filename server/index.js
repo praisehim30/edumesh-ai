@@ -2,6 +2,8 @@ import express from "express";
 import cors from "cors";
 import { agents, tasks, events, reviews, addEvent } from "./store.js";
 import { runEducationTask } from "./orchestrator.js";
+import { issueIdentityChallenge, verifyIdentityProof, evaluateReview, runSecurityDemo } from "./security.js";
+import { recordReview } from "./store.js";
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -37,6 +39,32 @@ app.get("/api/agents/discover", (req, res) => {
 app.get("/api/events", (_req, res) => res.json({ events }));
 app.get("/api/reviews", (_req, res) => res.json({ reviews }));
 app.get("/api/tasks", (_req, res) => res.json({ tasks }));
+
+app.post("/api/agents/:id/challenge", (req, res) => {
+  const challenge = issueIdentityChallenge(req.params.id);
+  if (!challenge) return res.status(404).json({ error: "Agent not found." });
+  res.json({ agentId: req.params.id, challenge, expiresInSeconds: 60 });
+});
+
+app.post("/api/agents/:id/verify", (req, res) => {
+  const { challenge, signature } = req.body || {};
+  const valid = verifyIdentityProof(req.params.id, challenge, signature);
+  addEvent("identity", `${req.params.id} identity proof ${valid ? "verified" : "rejected"}.`, { agentId: req.params.id, valid });
+  res.status(valid ? 200 : 401).json({ verified: valid });
+});
+
+app.post("/api/reviews", (req, res) => {
+  const review = req.body || {};
+  const decision = evaluateReview(review);
+  if (!decision.accepted) return res.status(422).json({ accepted: false, reason: decision.reason });
+  const saved = recordReview(review);
+  addEvent("review", "A task-linked agent review was recorded.", { reviewId: saved.id, taskId: saved.taskId });
+  res.status(201).json({ accepted: true, review: saved });
+});
+
+app.post("/api/security/demo", (_req, res) => {
+  res.json({ results: runSecurityDemo() });
+});
 
 app.post("/api/tasks/run", async (req, res) => {
   const topic = String(req.body.topic || "").trim();
