@@ -237,6 +237,26 @@ export default function App() {
               <strong>{taskResult.result.verification.counts?.aiReportedEvidencePoints ?? taskResult.result.verification.checkedEvidenceCount ?? "Not reported"}</strong> AI-reported evidence points.
             </p>
 
+            {taskResult.result.verification.claimChecks?.length > 0 && (
+              <>
+                <h4>Claim-level evidence audit</h4>
+                <p>
+                  <strong>{taskResult.result.verification.counts?.exactSourceMatches ?? 0}</strong> exact source quotations verified ·{" "}
+                  <strong>{taskResult.result.verification.counts?.claimsWithoutVerifiedQuote ?? 0}</strong> claims without a verified quotation.
+                </p>
+                <ul className="verification-issues">
+                  {taskResult.result.verification.claimChecks.map((item, index) => (
+                    <li key={index}>
+                      <strong>{item.claim}</strong>
+                      <span>{item.explanation}</span>
+                      <small>Assessment: {item.assessment?.replaceAll("_", " ")} · {item.evidenceStatus?.replaceAll("_", " ")}</small>
+                      {item.evidenceQuote && <blockquote className="evidence-quote">“{item.evidenceQuote}”</blockquote>}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+
             {taskResult.result.verification.issues?.length > 0 && (
               <ul className="verification-issues">
                 {taskResult.result.verification.issues.map((issue, index) => (
