@@ -140,7 +140,8 @@ export async function runEducationTask({ topic, sourceText }) {
   const task = {
     id: `task-${Date.now()}`, topic, status: "in_progress", mode: "groq-ai",
     model: process.env.GROQ_MODEL || "openai/gpt-oss-20b",
-    assignedAgents: Object.fromEntries(Object.entries(selected).map(([role, agent]) => [role, agent.id])),\n    discovery: Object.fromEntries(Object.entries(selected).map(([role, agent]) => [role, agent.discovery])),
+    assignedAgents: Object.fromEntries(Object.entries(selected).map(([role, agent]) => [role, agent.id])),
+    discovery: Object.fromEntries(Object.entries(selected).map(([role, agent]) => [role, agent.discovery])),
     createdAt: new Date().toISOString(), stages: []
   };
   tasks.unshift(task);
