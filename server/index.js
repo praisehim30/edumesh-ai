@@ -56,6 +56,16 @@ app.get("/api/agents/:id/trust", (req, res) => {
   res.json({ profile });
 });
 app.get("/api/tasks", (_req, res) => res.json({ tasks }));
+app.get("/api/lessons/published", (_req, res) => {
+  const lessons = tasks.filter((task) => task.status === "published" && task.result?.lesson)
+    .map((task) => ({ id: task.id, topic: task.topic, lesson: task.result.lesson, publication: task.publication }));
+  res.json({ lessons });
+});
+app.get("/api/lessons/published/:id", (req, res) => {
+  const task = tasks.find((item) => item.id === req.params.id && item.status === "published" && item.result?.lesson);
+  if (!task) return res.status(404).json({ error: "Published lesson not found." });
+  res.json({ id: task.id, topic: task.topic, lesson: task.result.lesson, publication: task.publication });
+});
 
 app.post("/api/agents/:id/challenge", (req, res) => {
   const challenge = issueIdentityChallenge(req.params.id);
@@ -124,6 +134,25 @@ app.post("/api/tasks/:id/review", (req, res) => {
     taskId: task.id, reviewId: review.id, action, verificationStatus: review.verificationStatusAtReview, note
   });
   res.json({ task, review });
+});
+
+app.post("/api/tasks/:id/publish", (req, res) => {
+  const task = tasks.find((item) => item.id === req.params.id);
+  if (!task) return res.status(404).json({ error: "Task not found." });
+  if (task.status === "published" && task.publication) return res.json({ task, alreadyPublished: true });
+  if (task.status !== "approved" || task.review?.action !== "approve") {
+    return res.status(409).json({ error: "Only a task with a recorded human approval can be published." });
+  }
+  task.status = "published";
+  task.publication = {
+    publishedAt: new Date().toISOString(),
+    publishedBy: "human-operator",
+    visibility: "public"
+  };
+  addEvent("lesson_published", `Lesson published: ${task.result.lesson.title || task.topic}`, {
+    taskId: task.id, publishedAt: task.publication.publishedAt, publishedBy: task.publication.publishedBy
+  });
+  res.json({ task });
 });
 
 app.post("/api/tasks/:id/revise", async (req, res) => {
