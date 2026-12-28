@@ -77,6 +77,12 @@ export default function App() {
       .catch(() => localStorage.removeItem("edumesh-learner-token"));
   }, []);
 
+  useEffect(() => {
+    if (learner?.token && selectedPublished?.id) {
+      loadLearnerAttempts(selectedPublished.id, learner.token);
+    }
+  }, [learner?.id, selectedPublished?.id]);
+
   async function registerLearner() {
     setLearnerBusy(true); setLearnerError("");
     try {
@@ -89,7 +95,6 @@ export default function App() {
       localStorage.setItem("edumesh-learner-token", data.learner.token);
       setLearner(data.learner);
       setLearnerName("");
-      if (selectedPublished) await loadLearnerAttempts(selectedPublished.id, data.learner.token);
     } catch (error) { setLearnerError(error.message); }
     finally { setLearnerBusy(false); }
   }
@@ -116,7 +121,6 @@ export default function App() {
   async function openPublishedLesson(item) {
     setSelectedPublished(item); setQuizAnswers([]); setQuizResult(null);
     setQuizAttempts([]); setQuizError("");
-    if (learner?.token) await loadLearnerAttempts(item.id);
   }
 
   async function loadTask(taskId) {
@@ -351,7 +355,9 @@ export default function App() {
                     const response = await fetch("/api/lessons/published/" + selectedPublished.id + "/attempts", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + learner.token }, body: JSON.stringify({ answers: quizAnswers }) });
                     const data = await response.json();
                     if (!response.ok) throw new Error(data.error || "Assessment could not be submitted.");
-                    setQuizResult(data); await refresh();
+                    setQuizResult(data);
+                    await loadLearnerAttempts(selectedPublished.id, learner.token);
+                    await refresh();
                   } catch (error) { setQuizError(error.message); }
                   finally { setQuizBusy(false); }
                 }}>{quizBusy ? "Submitting..." : "Submit answers"}</button> : <p className="review-status">Your score: <strong>{quizResult.score}/{quizResult.total}</strong> · {Math.round(quizResult.score / quizResult.total * 100)}%</p>}
