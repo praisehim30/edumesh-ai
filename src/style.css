@@ -8,3 +8,23 @@
 .verification-issues{display:grid;gap:10px;margin:12px 0;padding-left:18px}.verification-issues li{padding-left:3px}.verification-issues li strong{display:block;color:#f0c27b;font-size:11px}.verification-issues li span{display:block;color:#aabbd0;font-size:11px;line-height:1.6;margin-top:3px}.verification-issues li small{display:block;color:#7fa9d2;font-size:10px;margin-top:3px}
 
 .note-section{border-top:1px solid #263b53;padding:12px 0}.note-section h5{font:600 13px 'Space Grotesk';color:#dceaff;margin:0 0 8px}.note-section p{margin:7px 0}.note-example{padding:10px 12px;border-left:2px solid #5ca8ef;background:#102238;border-radius:0 7px 7px 0}.key-terms{display:grid;gap:9px}.key-terms div{padding:10px 12px;border:1px solid #263b53;border-radius:8px;background:#0c1a2a}.key-terms dt{font-weight:700;color:#8fc4ff;font-size:11px}.key-terms dd{margin:4px 0 0;color:#aabbd0;font-size:11px;line-height:1.6}.evidence-note{padding:10px 12px;background:#172236;border-radius:7px}.task-result h5{font-size:12px}
+
+/* Hero artwork and consistent section rhythm */
+.hero-layout{max-width:none;display:grid;grid-template-columns:minmax(0,1.02fr) minmax(360px,.98fr);align-items:center;gap:28px;padding:58px 0 54px}
+.hero-copy{min-width:0}
+.hero-art{min-width:0;display:flex;align-items:center;justify-content:center;position:relative}
+.hero-art img{display:block;width:100%;max-width:570px;height:auto;object-fit:contain;filter:drop-shadow(0 18px 38px rgba(22,112,214,.16))}
+.section-head{margin:52px 0 24px}
+.trust-panel,.task-history-panel,.published-panel,.task-panel,.security-panel{margin-top:48px}
+.agent-grid+.panel{margin-top:48px}
+@media(max-width:850px){
+ .hero-layout{grid-template-columns:1fr 1fr;gap:14px}
+ .hero-art img{max-width:440px}
+}
+@media(max-width:600px){
+ .hero-layout{grid-template-columns:1fr;padding:44px 0 34px;gap:10px}
+ .hero-art{margin-top:4px}
+ .hero-art img{max-width:390px}
+ .section-head{margin:38px 0 20px}
+ .trust-panel,.task-history-panel,.published-panel,.task-panel,.security-panel,.agent-grid+.panel{margin-top:32px}
+}
