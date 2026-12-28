@@ -29,6 +29,7 @@ export default function App() {
   const [selectedPublished, setSelectedPublished] = useState(null);
   const [quizAnswers, setQuizAnswers] = useState([]);
   const [quizResult, setQuizResult] = useState(null);
+  const [quizAttempts, setQuizAttempts] = useState([]);
   const [quizBusy, setQuizBusy] = useState(false);
   const [quizError, setQuizError] = useState("");
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -234,7 +235,7 @@ export default function App() {
         <p>Approved lessons published by a human reviewer are available through the public lessons API.</p>
         <div className="task-history-list">
           {publishedLessons.length === 0 ? <div className="empty">No lessons have been published yet.</div> : publishedLessons.map((item) => (
-            <button type="button" className="task-history-item" key={item.id} onClick={() => { setSelectedPublished(item); setQuizAnswers([]); setQuizResult(null); setQuizError(""); }}>
+            <button type="button" className="task-history-item" key={item.id} onClick={async () => { setSelectedPublished(item); setQuizAnswers([]); setQuizResult(null); setQuizAttempts([]); setQuizError(""); try { const response = await fetch("/api/lessons/published/" + item.id + "/attempts"); const data = await response.json(); if (!response.ok) throw new Error(data.error || "Could not load previous attempts."); setQuizAttempts(data.attempts || []); } catch (error) { setQuizError(error.message); } }}>
               <span className="task-history-main"><strong>{item.lesson.title || item.topic}</strong><small>Published {item.publication?.publishedAt ? new Date(item.publication.publishedAt).toLocaleString() : ""}</small></span>
               <span className="task-history-status status-published">published</span>
             </button>
@@ -250,6 +251,10 @@ export default function App() {
                 {section.keyPoints?.length > 0 && <ul>{section.keyPoints.map((point, n) => <li key={n}>{point}</li>)}</ul>}
               </section>
             ))}
+            {quizAttempts.length > 0 && <section className="note-section">
+              <h4>Previous quiz attempts</h4>
+              {quizAttempts.map((attempt, index) => <p key={attempt.id || index}>Attempt {index + 1}: <strong>{attempt.score}/{attempt.total} · {attempt.total ? Math.round(attempt.score / attempt.total * 100) : 0}%</strong> · {attempt.submittedAt ? new Date(attempt.submittedAt).toLocaleString() : "Date unavailable"}</p>)}
+            </section>}
             <h3>Knowledge check</h3>
             {(selectedPublished.lesson.quizQuestions || []).length === 0 ? <p>This published lesson has no generated quiz. Generate a new lesson with the updated Tutor agent to include an assessment.</p> : (
               <>

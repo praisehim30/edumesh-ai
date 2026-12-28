@@ -67,6 +67,12 @@ app.get("/api/lessons/published/:id", (req, res) => {
   res.json({ id: task.id, topic: task.topic, lesson: task.result.lesson, publication: task.publication });
 });
 
+app.get("/api/lessons/published/:id/attempts", (req, res) => {
+  const task = tasks.find((item) => item.id === req.params.id && item.status === "published" && item.result?.lesson);
+  if (!task) return res.status(404).json({ error: "Published lesson not found." });
+  res.json({ attempts: task.assessmentAttempts || [] });
+});
+
 app.post("/api/lessons/published/:id/attempts", (req, res) => {
   const task = tasks.find((item) => item.id === req.params.id && item.status === "published" && item.result?.lesson);
   if (!task) return res.status(404).json({ error: "Published lesson not found." });
