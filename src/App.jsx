@@ -102,8 +102,12 @@ export default function App() {
     setBusy(true); setTaskError(""); setTaskResult(null);
     try {
       const response = await fetch("/api/tasks/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ topic, sourceText }) });
-      const data = await response.json();
+      const raw = await response.text();
+      let data;
+      try { data = raw ? JSON.parse(raw) : {}; }
+      catch { throw new Error("The server returned an incomplete response. Check the API terminal before retrying; your task may already have been saved."); }
       if (!response.ok) throw new Error(data.error || "Task failed");
+      if (!data.task) throw new Error("The server response did not include a task. Check Task History before retrying.");
       setTaskResult(data.task); await refresh();
     } catch (error) { setTaskError(error.message); } finally { setBusy(false); }
   }
