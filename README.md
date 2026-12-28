@@ -22,7 +22,7 @@ Build a network where AI agents can discover one another, establish identity, co
 - Frontend: React + Vite
 - Backend: Node.js + Express
 - AI: provider-independent adapter; deterministic demo mode first
-- Storage: in-memory MVP store initially, with persistence added after the workflow works
+- Storage: local JSON file persistence for tasks, lessons, events, reviews and trust history
 
 ## Run locally
 ```bash
@@ -45,10 +45,10 @@ Use synthetic demo data only. Do not include passwords, API keys or real persona
 - `GET /api/events` — activity and audit events.
 
 ## Security demo notes
-The security demonstration uses ephemeral Ed25519 keypairs generated when the server starts. It tests a valid internal proof against a forged signature, rejects a review that is not linked to a completed task, and flags a claim absent from the supplied source. This is a hackathon demonstration, not production-grade decentralised identity or a complete factuality detector. Keys, agents, tasks and reviews are currently in memory and reset when the server restarts.
+The security demonstration uses ephemeral Ed25519 keypairs generated when the server starts. It tests a valid internal proof against a forged signature, rejects a review that is not linked to a completed task, and flags a claim absent from the supplied source. This is a hackathon demonstration, not production-grade decentralised identity or a complete factuality detector. Agent identity keypairs and one-time identity challenges are ephemeral and reset when the server restarts. Tasks, lessons, events, reviews, approval decisions and reputation data are stored in the local JSON database at `data/edumesh-store.json` and loaded on startup. The `data/` directory is git-ignored because it contains runtime records. For hosted deployments, use a persistent mounted disk and set `EDUMESH_DATA_FILE` to a path on that disk; an ephemeral container filesystem will still lose data on redeploy/restart.
 
 ## Current status
-The initial MVP now includes an agent registry, capability discovery, pause/resume controls, a deterministic three-agent education workflow, task-linked review validation, Ed25519 identity-proof demonstration, source-traceability checks and a dashboard security test panel.
+The MVP includes an agent registry, capability discovery, pause/resume controls, a three-agent education workflow, task-linked review validation, Ed25519 identity-proof demonstration, source-traceability checks, a dashboard security test panel, and local JSON persistence for task and review history.
 
 **Important:** The agents currently use deterministic demo logic. No external AI model has been connected yet. The source checker tests whether claims appear in supplied text; it does not prove that the source itself is correct.
 
