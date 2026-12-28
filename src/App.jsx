@@ -421,6 +421,25 @@ export default function App() {
               </>
             )}
 
+            <h4>Multiple-choice quiz preview · Reviewer only</h4>
+            {(taskResult.result.lesson.quizQuestions || []).length > 0 ? (
+              (taskResult.result.lesson.quizQuestions || []).map((question, index) => (
+                <section className="note-section" key={index}>
+                  <p><strong>{index + 1}. {question.question}</strong></p>
+                  <ol type="A">
+                    {(question.options || []).map((option, optionIndex) => (
+                      <li key={optionIndex}>
+                        {option}{optionIndex === question.correctAnswerIndex ? " — Correct answer" : ""}
+                      </li>
+                    ))}
+                  </ol>
+                  {question.explanation && <p><strong>Explanation:</strong> {question.explanation}</p>}
+                </section>
+              ))
+            ) : (
+              <p className="review-status">No multiple-choice quiz is stored in this lesson. A new lesson must be generated after the quiz-generation update to create one.</p>
+            )}
+
             {taskResult.result.lesson.studyTips?.length > 0 && (
               <>
                 <h4>Study tips</h4>
