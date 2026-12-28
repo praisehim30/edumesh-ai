@@ -420,6 +420,22 @@ export default function App() {
                 ))}
               </>
             )}
+            {taskResult.result.lesson.quizQuestions?.length > 0 ? (
+              <div className="note-section">
+                <h4>Multiple-choice assessment preview</h4>
+                <p>{taskResult.result.lesson.quizQuestions.length} questions · four options per question. This is separate from the revision questions above.</p>
+                {taskResult.result.lesson.quizQuestions.map((question, index) => (
+                  <section className="note-section" key={index}>
+                    <p><strong>{index + 1}. {question.question}</strong></p>
+                    <ol type="A">{question.options.map((option, optionIndex) => <li key={optionIndex}>{option}</li>)}</ol>
+                    <p><strong>Correct answer:</strong> {String.fromCharCode(65 + question.correctAnswerIndex)}</p>
+                    <p>{question.explanation}</p>
+                  </section>
+                ))}
+              </div>
+            ) : (
+              <div className="note-section"><h4>Multiple-choice assessment</h4><p>No quiz questions were returned. Do not approve or publish this lesson.</p></div>
+            )}
 
             <h4>Multiple-choice quiz preview · Reviewer only</h4>
             {(taskResult.result.lesson.quizQuestions || []).length > 0 ? (
