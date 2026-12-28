@@ -32,6 +32,10 @@ export default function App() {
   const [quizAttempts, setQuizAttempts] = useState([]);
   const [quizBusy, setQuizBusy] = useState(false);
   const [quizError, setQuizError] = useState("");
+  const [learner, setLearner] = useState(null);
+  const [learnerName, setLearnerName] = useState("");
+  const [learnerError, setLearnerError] = useState("");
+  const [learnerBusy, setLearnerBusy] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState("");
   const [taskError, setTaskError] = useState("");
@@ -60,6 +64,60 @@ export default function App() {
   }
 
   useEffect(() => { refresh(); }, []);
+
+  useEffect(() => {
+    const token = localStorage.getItem("edumesh-learner-token");
+    if (!token) return;
+    fetch("/api/learners/me", { headers: { Authorization: "Bearer " + token } })
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Learner session is invalid.");
+        setLearner({ ...data.learner, token });
+      })
+      .catch(() => localStorage.removeItem("edumesh-learner-token"));
+  }, []);
+
+  async function registerLearner() {
+    setLearnerBusy(true); setLearnerError("");
+    try {
+      const response = await fetch("/api/learners", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: learnerName })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Learner profile could not be created.");
+      localStorage.setItem("edumesh-learner-token", data.learner.token);
+      setLearner(data.learner);
+      setLearnerName("");
+      if (selectedPublished) await loadLearnerAttempts(selectedPublished.id, data.learner.token);
+    } catch (error) { setLearnerError(error.message); }
+    finally { setLearnerBusy(false); }
+  }
+
+  async function loadLearnerAttempts(lessonId, token = learner?.token) {
+    if (!token) { setQuizAttempts([]); return; }
+    try {
+      const response = await fetch("/api/lessons/published/" + lessonId + "/attempts", {
+        headers: { Authorization: "Bearer " + token }
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not load previous attempts.");
+      setQuizAttempts(data.attempts || []);
+      setQuizError("");
+    } catch (error) { setQuizError(error.message); }
+  }
+
+  function switchLearner() {
+    localStorage.removeItem("edumesh-learner-token");
+    setLearner(null); setQuizAttempts([]); setQuizResult(null);
+    setQuizAnswers([]); setLearnerError(""); setQuizError("");
+  }
+
+  async function openPublishedLesson(item) {
+    setSelectedPublished(item); setQuizAnswers([]); setQuizResult(null);
+    setQuizAttempts([]); setQuizError("");
+    if (learner?.token) await loadLearnerAttempts(item.id);
+  }
 
   async function loadTask(taskId) {
     setHistoryLoading(true); setHistoryError(""); setTaskError("");
@@ -235,7 +293,7 @@ export default function App() {
         <p>Approved lessons published by a human reviewer are available through the public lessons API.</p>
         <div className="task-history-list">
           {publishedLessons.length === 0 ? <div className="empty">No lessons have been published yet.</div> : publishedLessons.map((item) => (
-            <button type="button" className="task-history-item" key={item.id} onClick={async () => { setSelectedPublished(item); setQuizAnswers([]); setQuizResult(null); setQuizAttempts([]); setQuizError(""); try { const response = await fetch("/api/lessons/published/" + item.id + "/attempts"); const data = await response.json(); if (!response.ok) throw new Error(data.error || "Could not load previous attempts."); setQuizAttempts(data.attempts || []); } catch (error) { setQuizError(error.message); } }}>
+            <button type="button" className="task-history-item" key={item.id} onClick={() => openPublishedLesson(item)}>
               <span className="task-history-main"><strong>{item.lesson.title || item.topic}</strong><small>Published {item.publication?.publishedAt ? new Date(item.publication.publishedAt).toLocaleString() : ""}</small></span>
               <span className="task-history-status status-published">published</span>
             </button>
@@ -245,15 +303,32 @@ export default function App() {
           <div className="learner-lesson">
             <h3>{selectedPublished.lesson.title || selectedPublished.topic}</h3>
             <p>{selectedPublished.lesson.introduction}</p>
+            <section className="note-section learner-identity">
+              {learner ? (
+                <>
+                  <p>Signed in as <strong>{learner.name}</strong>.</p>
+                  <button type="button" className="control-btn" onClick={switchLearner}>Use another learner</button>
+                </>
+              ) : (
+                <>
+                  <h4>Learner profile</h4>
+                  <p>Create a learner identity to submit this quiz and keep your own attempt history. Your profile stays in this browser.</p>
+                  <label htmlFor="learnerName">Learner name</label>
+                  <input id="learnerName" value={learnerName} maxLength={60} onChange={(event) => setLearnerName(event.target.value)} placeholder="Enter your name" />
+                  <button type="button" className="primary-btn" onClick={registerLearner} disabled={learnerBusy || !learnerName.trim()}>{learnerBusy ? "Creating profile..." : "Continue as learner"}</button>
+                  {learnerError && <p className="error">{learnerError}</p>}
+                </>
+              )}
+            </section>
             {(selectedPublished.lesson.sections || []).map((section, index) => (
               <section className="note-section" key={index}>
                 <h4>{section.heading}</h4><p>{section.explanation}</p>
                 {section.keyPoints?.length > 0 && <ul>{section.keyPoints.map((point, n) => <li key={n}>{point}</li>)}</ul>}
               </section>
             ))}
-            {quizAttempts.length > 0 && <section className="note-section">
-              <h4>Previous quiz attempts</h4>
-              {quizAttempts.map((attempt, index) => <p key={attempt.id || index}>Attempt {index + 1}: <strong>{attempt.score}/{attempt.total} · {attempt.total ? Math.round(attempt.score / attempt.total * 100) : 0}%</strong> · {attempt.submittedAt ? new Date(attempt.submittedAt).toLocaleString() : "Date unavailable"}</p>)}
+            {learner && <section className="note-section">
+              <h4>Your previous quiz attempts</h4>
+              {quizAttempts.length === 0 ? <p>No attempts recorded for this learner yet.</p> : quizAttempts.map((attempt, index) => <p key={attempt.id || index}>Attempt {index + 1}: <strong>{attempt.score}/{attempt.total} · {attempt.total ? Math.round(attempt.score / attempt.total * 100) : 0}%</strong> · {attempt.submittedAt ? new Date(attempt.submittedAt).toLocaleString() : "Date unavailable"}</p>)}
             </section>}
             <h3>Knowledge check</h3>
             {(selectedPublished.lesson.quizQuestions || []).length === 0 ? <p>This published lesson has no generated quiz. Generate a new lesson with the updated Tutor agent to include an assessment.</p> : (
@@ -270,10 +345,10 @@ export default function App() {
                     {quizResult && <p>{quizResult.results[index]?.correct ? "Correct." : "Not quite."} {quizResult.results[index]?.explanation}</p>}
                   </fieldset>
                 ))}
-                {!quizResult ? <button className="primary-btn" disabled={quizBusy || selectedPublished.lesson.quizQuestions.some((_, index) => !Number.isInteger(quizAnswers[index]))} onClick={async () => {
+                {!quizResult ? <button className="primary-btn" disabled={!learner || quizBusy || selectedPublished.lesson.quizQuestions.some((_, index) => !Number.isInteger(quizAnswers[index]))} onClick={async () => {
                   setQuizBusy(true); setQuizError("");
                   try {
-                    const response = await fetch("/api/lessons/published/" + selectedPublished.id + "/attempts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answers: quizAnswers }) });
+                    const response = await fetch("/api/lessons/published/" + selectedPublished.id + "/attempts", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + learner.token }, body: JSON.stringify({ answers: quizAnswers }) });
                     const data = await response.json();
                     if (!response.ok) throw new Error(data.error || "Assessment could not be submitted.");
                     setQuizResult(data); await refresh();
