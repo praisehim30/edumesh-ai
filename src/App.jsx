@@ -236,11 +236,14 @@ export default function App() {
         <div className="status"><span className="pulse"/> {health}</div>
       </header>
 
-      <section className="hero">
-        <div className="eyebrow"><GraduationCap size={15}/> MULTI-AGENT LEARNING NETWORK</div>
-        <h1>Intelligence works<br/><span>better together.</span></h1>
-        <p>Discover specialised educational agents, coordinate their work and make every contribution accountable.</p>
-        <div className="hero-meta"><span><Bot size={15}/> {agents.length} registered agents</span><span><ShieldCheck size={15}/> Human-supervised</span><span><Activity size={15}/> AI-powered prototype</span></div>
+      <section className="hero hero-layout">
+        <div className="hero-copy">
+          <div className="eyebrow"><GraduationCap size={15}/> MULTI-AGENT LEARNING NETWORK</div>
+          <h1>Intelligence works<br/><span>better together.</span></h1>
+          <p>Discover specialised educational agents, coordinate their work and make every contribution accountable.</p>
+          <div className="hero-meta"><span><Bot size={15}/> {agents.length} registered agents</span><span><ShieldCheck size={15}/> Human-supervised</span><span><Activity size={15}/> AI-powered prototype</span></div>
+        </div>
+        <div className="hero-art"><img src="/hero-learning-network.svg" alt="Three connected AI learning agents representing research, tutoring and verification"/></div>
       </section>
 
       <section className="section-head"><div><div className="eyebrow">NETWORK DIRECTORY</div><h2>Agent registry</h2><p>Registered identities, capabilities and permissions.</p></div><span className="count">{agents.length} AGENTS</span></section>
