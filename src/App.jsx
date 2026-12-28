@@ -25,6 +25,7 @@ export default function App() {
   const [sourceText, setSourceText] = useState("Supervised learning is a type of machine learning where a model learns from labelled examples. Each training example contains input data and a known target output. Classification predicts categories, while regression predicts continuous numerical values.");
   const [taskResult, setTaskResult] = useState(null);
   const [taskHistory, setTaskHistory] = useState([]);
+  const [publishedLessons, setPublishedLessons] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState("");
   const [taskError, setTaskError] = useState("");
@@ -35,16 +36,17 @@ export default function App() {
 
   async function refresh() {
     try {
-      const [agentRes, eventRes, healthRes, trustRes, taskRes] = await Promise.all([
-        fetch("/api/agents"), fetch("/api/events"), fetch("/api/health"), fetch("/api/trust/leaderboard"), fetch("/api/tasks")
+      const [agentRes, eventRes, healthRes, trustRes, taskRes, publishedRes] = await Promise.all([
+        fetch("/api/agents"), fetch("/api/events"), fetch("/api/health"), fetch("/api/trust/leaderboard"), fetch("/api/tasks"), fetch("/api/lessons/published")
       ]);
-      const [agentData, eventData, healthData, trustData, taskData] = await Promise.all([
-        agentRes.json(), eventRes.json(), healthRes.json(), trustRes.json(), taskRes.json()
+      const [agentData, eventData, healthData, trustData, taskData, publishedData] = await Promise.all([
+        agentRes.json(), eventRes.json(), healthRes.json(), trustRes.json(), taskRes.json(), publishedRes.json()
       ]);
       setAgents(agentData.agents);
       setTrustLeaderboard(trustData.leaderboard || []);
       setEvents(eventData.events);
       setTaskHistory(Array.isArray(taskData.tasks) ? taskData.tasks : []);
+      setPublishedLessons(Array.isArray(publishedData.lessons) ? publishedData.lessons : []);
       setHealth(healthData.status === "ok" ? "Operational" : "Unavailable");
     } catch {
       setHealth("API unavailable");
@@ -118,6 +120,19 @@ export default function App() {
       if (!response.ok) throw new Error(data.error || "Review could not be saved.");
       setTaskResult(data.task);
       setReviewNote("");
+      await refresh();
+    } catch (error) { setTaskError(error.message); }
+    finally { setReviewBusy(false); }
+  }
+
+  async function publishLesson() {
+    if (!taskResult?.id) return;
+    setReviewBusy(true); setTaskError("");
+    try {
+      const response = await fetch(`/api/tasks/${taskResult.id}/publish`, { method: "POST" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Lesson could not be published.");
+      setTaskResult(data.task);
       await refresh();
     } catch (error) { setTaskError(error.message); }
     finally { setReviewBusy(false); }
@@ -201,7 +216,21 @@ export default function App() {
         </div>
         {historyLoading && <p className="review-status">Loading selected task…</p>}
         {historyError && <p className="error">{historyError}</p>}
-        <p className="history-note">Prototype limitation: task history is held in server memory and is cleared when the API server restarts.</p>
+        <p className="history-note">Task history is saved by the server and restored when it restarts on a host with persistent storage.</p>
+      </section>
+
+      <section className="panel published-panel">
+        <div className="eyebrow">LEARNER LIBRARY</div>
+        <h2>Published lessons</h2>
+        <p>Approved lessons published by a human reviewer are available through the public lessons API.</p>
+        <div className="task-history-list">
+          {publishedLessons.length === 0 ? <div className="empty">No lessons have been published yet.</div> : publishedLessons.map((item) => (
+            <button type="button" className="task-history-item" key={item.id} onClick={() => loadTask(item.id)}>
+              <span className="task-history-main"><strong>{item.lesson.title || item.topic}</strong><small>Published {item.publication?.publishedAt ? new Date(item.publication.publishedAt).toLocaleString() : ""}</small></span>
+              <span className="task-history-status status-published">published</span>
+            </button>
+          ))}
+        </div>
       </section>
 
       <section className="panel task-panel" id="task-workspace">
@@ -421,6 +450,14 @@ export default function App() {
                 </>
               ) : (
                 <p>This task has a recorded human decision. Its history remains attached to the task.</p>
+              )}
+              {taskResult.status === "approved" && (
+                <button className="primary-btn" onClick={publishLesson} disabled={reviewBusy}>
+                  {reviewBusy ? "Publishing lesson..." : "Publish lesson"}
+                </button>
+              )}
+              {taskResult.status === "published" && (
+                <p className="review-status">Published publicly on {taskResult.publication?.publishedAt ? new Date(taskResult.publication.publishedAt).toLocaleString() : "recorded date unavailable"}.</p>
               )}
               {taskResult.status === "revision_requested" && (
                 <button className="primary-btn" onClick={runRevision} disabled={reviewBusy}>
