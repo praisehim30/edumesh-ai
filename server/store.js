@@ -34,16 +34,18 @@ export const tasks = [];
 export const events = [];
 export const reviews = [];
 export const reputationHistory = [];
+export const learners = [];
 
 function persistData() {
   try {
     fs.mkdirSync(path.dirname(dataFile), { recursive: true });
     const payload = {
-      version: 2,
+      version: 3,
       savedAt: now(),
       tasks,
       events: events.slice(0, 5000),
       reviews,
+      learners,
       agents: agents.map(({ id, reputation, status }) => ({ id, reputation, status })),
       reputationHistory: reputationHistory.slice(0, 2000)
     };
@@ -60,15 +62,16 @@ function loadData() {
     const sourceFile = fs.existsSync(dataFile) ? dataFile : legacyTrustFile;
     if (!fs.existsSync(sourceFile)) return;
     const saved = JSON.parse(fs.readFileSync(sourceFile, "utf8"));
-    if (![1, 2].includes(saved.version)) {
+    if (![1, 2, 3].includes(saved.version)) {
       console.warn("EduMesh data file has an unsupported version; starting with empty task history.");
       return;
     }
-    if (saved.version === 2) {
+    if (saved.version >= 2) {
       if (Array.isArray(saved.tasks)) tasks.push(...saved.tasks);
       if (Array.isArray(saved.events)) events.push(...saved.events);
       if (Array.isArray(saved.reviews)) reviews.push(...saved.reviews);
     }
+    if (Array.isArray(saved.learners)) learners.push(...saved.learners);
     for (const record of saved.agents || []) {
       const agent = agents.find((item) => item.id === record.id);
       if (!agent) continue;
@@ -86,6 +89,23 @@ function loadData() {
   }
 }
 loadData();
+
+export function createLearner(name) {
+  const learner = {
+    id: randomUUID(),
+    token: randomUUID(),
+    name: String(name || "").trim().slice(0, 60),
+    createdAt: now()
+  };
+  learners.push(learner);
+  persistData();
+  return learner;
+}
+
+export function getLearnerByToken(token) {
+  if (typeof token !== "string" || !token) return null;
+  return learners.find((learner) => learner.token === token) || null;
+}
 
 export function addEvent(type, message, metadata = {}) {
   const event = { id: randomUUID(), type, message, metadata, createdAt: now() };
