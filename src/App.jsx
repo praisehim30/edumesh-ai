@@ -434,7 +434,7 @@ export default function App() {
 
             <section className="human-review">
               <h4>Human review and approval</h4>
-              <p>AI verification: <strong>{taskResult.result.verification.status.replaceAll("_", " ")}</strong>. The lesson remains unpublished until a human reviewer decides.</p>
+              <p>AI verification: <strong>{taskResult.result.verification.status.replaceAll("_", " ")}</strong>. Human approval is required before publication; approval alone does not publish the lesson.</p>
               {taskResult.review && (
                 <p className="review-status">Decision: <strong>{taskResult.review.status.replaceAll("_", " ")}</strong> · {taskResult.review.reviewedAt}</p>
               )}
