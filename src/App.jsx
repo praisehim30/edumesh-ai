@@ -265,7 +265,7 @@ export default function App() {
                     {quizResult && <p>{quizResult.results[index]?.correct ? "Correct." : "Not quite."} {quizResult.results[index]?.explanation}</p>}
                   </fieldset>
                 ))}
-                {!quizResult ? <button className="primary-btn" disabled={quizBusy || quizAnswers.length !== selectedPublished.lesson.quizQuestions.length || quizAnswers.some((answer) => !Number.isInteger(answer))} onClick={async () => {
+                {!quizResult ? <button className="primary-btn" disabled={quizBusy || selectedPublished.lesson.quizQuestions.some((_, index) => !Number.isInteger(quizAnswers[index]))} onClick={async () => {
                   setQuizBusy(true); setQuizError("");
                   try {
                     const response = await fetch("/api/lessons/published/" + selectedPublished.id + "/attempts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answers: quizAnswers }) });
