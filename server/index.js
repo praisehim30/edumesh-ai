@@ -73,7 +73,7 @@ app.post("/api/lessons/published/:id/attempts", (req, res) => {
   const questions = task.result.lesson.quizQuestions;
   if (!Array.isArray(questions) || !questions.length) return res.status(409).json({ error: "This lesson has no quiz yet." });
   const answers = req.body?.answers;
-  if (!Array.isArray(answers) || answers.length !== questions.length || answers.some((value) => !Number.isInteger(value) || value < 0 || value > 3)) {
+  if (!Array.isArray(answers) || answers.length !== questions.length || Array.from({ length: questions.length }, (_, index) => answers[index]).some((value) => !Number.isInteger(value) || value < 0 || value > 3)) {
     return res.status(400).json({ error: "Submit one valid option for every question." });
   }
   const results = questions.map((question, index) => ({
