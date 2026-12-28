@@ -6,3 +6,5 @@ dist/
 .DS_Store
 *.log
 coverage/
+# Local EduMesh runtime data (never commit learner/task records)
+data/

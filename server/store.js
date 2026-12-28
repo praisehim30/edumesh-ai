@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const now = () => new Date().toISOString();
-const dataFile = process.env.EDUMESH_DATA_FILE || path.join(process.cwd(), "data", "trust-store.json");
+const dataFile = process.env.EDUMESH_DATA_FILE || path.join(process.cwd(), "data", "edumesh-store.json");
 
 export const agents = [
   {
@@ -34,24 +34,39 @@ export const events = [];
 export const reviews = [];
 export const reputationHistory = [];
 
-function persistTrustData() {
+function persistData() {
   try {
     fs.mkdirSync(path.dirname(dataFile), { recursive: true });
-    fs.writeFileSync(dataFile, JSON.stringify({
-      version: 1,
+    const payload = {
+      version: 2,
+      savedAt: now(),
+      tasks,
+      events: events.slice(0, 5000),
+      reviews,
       agents: agents.map(({ id, reputation, status }) => ({ id, reputation, status })),
       reputationHistory: reputationHistory.slice(0, 2000)
-    }, null, 2), "utf8");
+    };
+    const temporaryFile = `${dataFile}.tmp`;
+    fs.writeFileSync(temporaryFile, JSON.stringify(payload, null, 2), "utf8");
+    fs.renameSync(temporaryFile, dataFile);
   } catch (error) {
-    console.error("EduMesh trust data could not be persisted:", error.message);
+    console.error("EduMesh data could not be persisted:", error.message);
   }
 }
 
-function loadTrustData() {
+function loadData() {
   try {
     if (!fs.existsSync(dataFile)) return;
     const saved = JSON.parse(fs.readFileSync(dataFile, "utf8"));
-    if (saved.version !== 1) return;
+    if (![1, 2].includes(saved.version)) {
+      console.warn("EduMesh data file has an unsupported version; starting with empty task history.");
+      return;
+    }
+    if (saved.version === 2) {
+      if (Array.isArray(saved.tasks)) tasks.push(...saved.tasks);
+      if (Array.isArray(saved.events)) events.push(...saved.events);
+      if (Array.isArray(saved.reviews)) reviews.push(...saved.reviews);
+    }
     for (const record of saved.agents || []) {
       const agent = agents.find((item) => item.id === record.id);
       if (!agent) continue;
@@ -59,21 +74,25 @@ function loadTrustData() {
       if (["active", "paused"].includes(record.status)) agent.status = record.status;
     }
     if (Array.isArray(saved.reputationHistory)) reputationHistory.push(...saved.reputationHistory.slice(-2000));
+    console.log(`EduMesh data loaded: ${tasks.length} tasks, ${events.length} events, ${reviews.length} reviews.`);
   } catch (error) {
-    console.error("EduMesh trust data could not be loaded:", error.message);
+    console.error("EduMesh data could not be loaded:", error.message);
   }
 }
-loadTrustData();
+loadData();
 
 export function addEvent(type, message, metadata = {}) {
   const event = { id: randomUUID(), type, message, metadata, createdAt: now() };
   events.unshift(event);
+  if (events.length > 5000) events.length = 5000;
+  persistData();
   return event;
 }
 
 export function recordReview(review) {
   const saved = { id: randomUUID(), ...review, createdAt: now() };
   reviews.push(saved);
+  persistData();
   return saved;
 }
 
@@ -90,7 +109,7 @@ export function updateReputation(agentId, delta, reason) {
   };
   reputationHistory.unshift(entry);
   if (reputationHistory.length > 2000) reputationHistory.length = 2000;
-  persistTrustData();
+  persistData();
   addEvent("reputation", `${agent.name}: ${entry.delta >= 0 ? "+" : ""}${entry.delta} reputation — ${entry.reason}`, entry);
   return agent;
 }
@@ -102,21 +121,14 @@ export function getTrustProfile(agentId) {
   const positive = history.filter((item) => item.delta > 0).length;
   const negative = history.filter((item) => item.delta < 0).length;
   return {
-    agentId: agent.id,
-    name: agent.name,
-    reputation: agent.reputation,
-    status: agent.status,
+    agentId: agent.id, name: agent.name, reputation: agent.reputation, status: agent.status,
     trustLevel: agent.reputation >= 80 ? "high" : agent.reputation >= 50 ? "moderate" : "low",
-    reputationEvents: history.length,
-    positiveEvents: positive,
-    negativeEvents: negative,
+    reputationEvents: history.length, positiveEvents: positive, negativeEvents: negative,
     recentHistory: history.slice(0, 20)
   };
 }
 
 export function getTrustLeaderboard() {
-  return agents
-    .map((agent) => getTrustProfile(agent.id))
-    .filter(Boolean)
+  return agents.map((agent) => getTrustProfile(agent.id)).filter(Boolean)
     .sort((a, b) => b.reputation - a.reputation);
 }
