@@ -4,6 +4,7 @@ import path from "node:path";
 
 const now = () => new Date().toISOString();
 const dataFile = process.env.EDUMESH_DATA_FILE || path.join(process.cwd(), "data", "edumesh-store.json");
+const legacyTrustFile = path.join(path.dirname(dataFile), "trust-store.json");
 
 export const agents = [
   {
@@ -56,8 +57,9 @@ function persistData() {
 
 function loadData() {
   try {
-    if (!fs.existsSync(dataFile)) return;
-    const saved = JSON.parse(fs.readFileSync(dataFile, "utf8"));
+    const sourceFile = fs.existsSync(dataFile) ? dataFile : legacyTrustFile;
+    if (!fs.existsSync(sourceFile)) return;
+    const saved = JSON.parse(fs.readFileSync(sourceFile, "utf8"));
     if (![1, 2].includes(saved.version)) {
       console.warn("EduMesh data file has an unsupported version; starting with empty task history.");
       return;
@@ -74,6 +76,10 @@ function loadData() {
       if (["active", "paused"].includes(record.status)) agent.status = record.status;
     }
     if (Array.isArray(saved.reputationHistory)) reputationHistory.push(...saved.reputationHistory.slice(-2000));
+    if (sourceFile === legacyTrustFile) {
+      persistData();
+      console.log("EduMesh legacy trust data migrated into the new local database.");
+    }
     console.log(`EduMesh data loaded: ${tasks.length} tasks, ${events.length} events, ${reviews.length} reviews.`);
   } catch (error) {
     console.error("EduMesh data could not be loaded:", error.message);
