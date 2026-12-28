@@ -67,6 +67,31 @@ app.get("/api/lessons/published/:id", (req, res) => {
   res.json({ id: task.id, topic: task.topic, lesson: task.result.lesson, publication: task.publication });
 });
 
+app.post("/api/lessons/published/:id/attempts", (req, res) => {
+  const task = tasks.find((item) => item.id === req.params.id && item.status === "published" && item.result?.lesson);
+  if (!task) return res.status(404).json({ error: "Published lesson not found." });
+  const questions = task.result.lesson.quizQuestions;
+  if (!Array.isArray(questions) || !questions.length) return res.status(409).json({ error: "This lesson has no quiz yet." });
+  const answers = req.body?.answers;
+  if (!Array.isArray(answers) || answers.length !== questions.length || answers.some((value) => !Number.isInteger(value) || value < 0 || value > 3)) {
+    return res.status(400).json({ error: "Submit one valid option for every question." });
+  }
+  const results = questions.map((question, index) => ({
+    question: question.question,
+    selectedAnswerIndex: answers[index],
+    correctAnswerIndex: question.correctAnswerIndex,
+    correct: answers[index] === question.correctAnswerIndex,
+    explanation: question.explanation || ""
+  }));
+  const score = results.filter((item) => item.correct).length;
+  task.assessmentAttempts = [...(task.assessmentAttempts || []), {
+    id: `attempt-${Date.now()}`, submittedAt: new Date().toISOString(),
+    score, total: questions.length, answers: [...answers], results
+  }];
+  addEvent("assessment_submitted", `Learner submitted assessment for ${task.topic}: ${score}/${questions.length}.`, { taskId: task.id, score, total: questions.length });
+  res.status(201).json({ score, total: questions.length, results, submittedAt: task.assessmentAttempts.at(-1).submittedAt });
+});
+
 app.post("/api/agents/:id/challenge", (req, res) => {
   const challenge = issueIdentityChallenge(req.params.id);
   if (!challenge) return res.status(404).json({ error: "Agent not found." });
