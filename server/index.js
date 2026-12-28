@@ -1,7 +1,7 @@
 import "dotenv/config";
 import express from "express";
 import cors from "cors";
-import { agents, tasks, events, reviews, addEvent, reputationHistory, getTrustProfile, getTrustLeaderboard, updateReputation } from "./store.js";
+import { agents, tasks, events, reviews, addEvent, reputationHistory, getTrustProfile, getTrustLeaderboard, updateReputation, createLearner, getLearnerByToken } from "./store.js";
 import { runEducationTask, previewTeamSelection } from "./orchestrator.js";
 import { issueIdentityChallenge, verifyIdentityProof, evaluateReview, runSecurityDemo } from "./security.js";
 import { recordReview } from "./store.js";
@@ -11,6 +11,32 @@ const PORT = process.env.PORT || 3001;
 
 app.use(cors());
 app.use(express.json({ limit: "1mb" }));
+
+function authenticatedLearner(req, res) {
+  const authorization = req.headers.authorization || "";
+  const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+  const learner = getLearnerByToken(token);
+  if (!learner) {
+    res.status(401).json({ error: "A valid learner identity is required. Create or select a learner profile first." });
+    return null;
+  }
+  return learner;
+}
+
+app.post("/api/learners", (req, res) => {
+  const name = String(req.body?.name || "").trim();
+  if (!name || name.length > 60) {
+    return res.status(400).json({ error: "Enter a learner name between 1 and 60 characters." });
+  }
+  const learner = createLearner(name);
+  res.status(201).json({ learner: { id: learner.id, name: learner.name, token: learner.token } });
+});
+
+app.get("/api/learners/me", (req, res) => {
+  const learner = authenticatedLearner(req, res);
+  if (!learner) return;
+  res.json({ learner: { id: learner.id, name: learner.name } });
+});
 
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", name: "EduMesh AI API", mode: process.env.GROQ_API_KEY ? "groq-ai" : "not-configured", model: process.env.GROQ_MODEL || "openai/gpt-oss-20b" });
@@ -68,12 +94,17 @@ app.get("/api/lessons/published/:id", (req, res) => {
 });
 
 app.get("/api/lessons/published/:id/attempts", (req, res) => {
+  const learner = authenticatedLearner(req, res);
+  if (!learner) return;
   const task = tasks.find((item) => item.id === req.params.id && item.status === "published" && item.result?.lesson);
   if (!task) return res.status(404).json({ error: "Published lesson not found." });
-  res.json({ attempts: task.assessmentAttempts || [] });
+  const attempts = (task.assessmentAttempts || []).filter((attempt) => attempt.learnerId === learner.id);
+  res.json({ attempts });
 });
 
 app.post("/api/lessons/published/:id/attempts", (req, res) => {
+  const learner = authenticatedLearner(req, res);
+  if (!learner) return;
   const task = tasks.find((item) => item.id === req.params.id && item.status === "published" && item.result?.lesson);
   if (!task) return res.status(404).json({ error: "Published lesson not found." });
   const questions = task.result.lesson.quizQuestions;
@@ -90,12 +121,15 @@ app.post("/api/lessons/published/:id/attempts", (req, res) => {
     explanation: question.explanation || ""
   }));
   const score = results.filter((item) => item.correct).length;
-  task.assessmentAttempts = [...(task.assessmentAttempts || []), {
-    id: `attempt-${Date.now()}`, submittedAt: new Date().toISOString(),
+  const attempt = {
+    id: `attempt-${Date.now()}-${learner.id.slice(0, 8)}`,
+    learnerId: learner.id, learnerName: learner.name,
+    submittedAt: new Date().toISOString(),
     score, total: questions.length, answers: [...answers], results
-  }];
-  addEvent("assessment_submitted", `Learner submitted assessment for ${task.topic}: ${score}/${questions.length}.`, { taskId: task.id, score, total: questions.length });
-  res.status(201).json({ score, total: questions.length, results, submittedAt: task.assessmentAttempts.at(-1).submittedAt });
+  };
+  task.assessmentAttempts = [...(task.assessmentAttempts || []), attempt];
+  addEvent("assessment_submitted", `${learner.name} submitted assessment for ${task.topic}: ${score}/${questions.length}.`, { taskId: task.id, learnerId: learner.id, score, total: questions.length });
+  res.status(201).json({ score, total: questions.length, results, submittedAt: attempt.submittedAt });
 });
 
 app.post("/api/agents/:id/challenge", (req, res) => {
