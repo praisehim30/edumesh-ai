@@ -26,6 +26,11 @@ export default function App() {
   const [taskResult, setTaskResult] = useState(null);
   const [taskHistory, setTaskHistory] = useState([]);
   const [publishedLessons, setPublishedLessons] = useState([]);
+  const [selectedPublished, setSelectedPublished] = useState(null);
+  const [quizAnswers, setQuizAnswers] = useState([]);
+  const [quizResult, setQuizResult] = useState(null);
+  const [quizBusy, setQuizBusy] = useState(false);
+  const [quizError, setQuizError] = useState("");
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState("");
   const [taskError, setTaskError] = useState("");
@@ -225,12 +230,52 @@ export default function App() {
         <p>Approved lessons published by a human reviewer are available through the public lessons API.</p>
         <div className="task-history-list">
           {publishedLessons.length === 0 ? <div className="empty">No lessons have been published yet.</div> : publishedLessons.map((item) => (
-            <button type="button" className="task-history-item" key={item.id} onClick={() => loadTask(item.id)}>
+            <button type="button" className="task-history-item" key={item.id} onClick={() => { setSelectedPublished(item); setQuizAnswers([]); setQuizResult(null); setQuizError(""); }}>
               <span className="task-history-main"><strong>{item.lesson.title || item.topic}</strong><small>Published {item.publication?.publishedAt ? new Date(item.publication.publishedAt).toLocaleString() : ""}</small></span>
               <span className="task-history-status status-published">published</span>
             </button>
           ))}
         </div>
+        {selectedPublished && (
+          <div className="learner-lesson">
+            <h3>{selectedPublished.lesson.title || selectedPublished.topic}</h3>
+            <p>{selectedPublished.lesson.introduction}</p>
+            {(selectedPublished.lesson.sections || []).map((section, index) => (
+              <section className="note-section" key={index}>
+                <h4>{section.heading}</h4><p>{section.explanation}</p>
+                {section.keyPoints?.length > 0 && <ul>{section.keyPoints.map((point, n) => <li key={n}>{point}</li>)}</ul>}
+              </section>
+            ))}
+            <h3>Knowledge check</h3>
+            {(selectedPublished.lesson.quizQuestions || []).length === 0 ? <p>This published lesson has no generated quiz. Generate a new lesson with the updated Tutor agent to include an assessment.</p> : (
+              <>
+                {(selectedPublished.lesson.quizQuestions || []).map((question, index) => (
+                  <fieldset className="note-section" key={index}>
+                    <legend><strong>{index + 1}. {question.question}</strong></legend>
+                    {(question.options || []).map((option, optionIndex) => (
+                      <label key={optionIndex} className="quiz-option">
+                        <input type="radio" name={"quiz-" + selectedPublished.id + "-" + index} checked={quizAnswers[index] === optionIndex} disabled={Boolean(quizResult)} onChange={() => setQuizAnswers((current) => { const next = [...current]; next[index] = optionIndex; return next; })} />
+                        {option}
+                      </label>
+                    ))}
+                    {quizResult && <p>{quizResult.results[index]?.correct ? "Correct." : "Not quite."} {quizResult.results[index]?.explanation}</p>}
+                  </fieldset>
+                ))}
+                {!quizResult ? <button className="primary-btn" disabled={quizBusy || quizAnswers.length !== selectedPublished.lesson.quizQuestions.length || quizAnswers.some((answer) => !Number.isInteger(answer))} onClick={async () => {
+                  setQuizBusy(true); setQuizError("");
+                  try {
+                    const response = await fetch("/api/lessons/published/" + selectedPublished.id + "/attempts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answers: quizAnswers }) });
+                    const data = await response.json();
+                    if (!response.ok) throw new Error(data.error || "Assessment could not be submitted.");
+                    setQuizResult(data); await refresh();
+                  } catch (error) { setQuizError(error.message); }
+                  finally { setQuizBusy(false); }
+                }}>{quizBusy ? "Submitting..." : "Submit answers"}</button> : <p className="review-status">Your score: <strong>{quizResult.score}/{quizResult.total}</strong> · {Math.round(quizResult.score / quizResult.total * 100)}%</p>}
+                {quizError && <p className="error">{quizError}</p>}
+              </>
+            )}
+          </div>
+        )}
       </section>
 
       <section className="panel task-panel" id="task-workspace">
